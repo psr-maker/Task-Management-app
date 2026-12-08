@@ -1,13 +1,17 @@
-name: Deploy Staff Web
+
+name: Deploy Staff Web to AWS
 
 on:
   push:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build-and-deploy:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64]
 
     steps:
       - name: Checkout
@@ -22,20 +26,12 @@ jobs:
       - name: Check Flutter Version
         run: flutter --version
 
-      - name: Get dependencies
+      - name: Get Dependencies
         run: flutter pub get
 
       - name: Build Flutter Web
         run: flutter build web --release
 
-      - name: Upload Web to VPS
-        uses: appleboy/scp-action@v1
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USERNAME }}
-          password: ${{ secrets.VPS_PASSWORD }}
-          port: 22
-          source: "build/web/*"
-          target: "/var/www/performanceapp"
-          strip_components: 2
-          rm: true
+      - name: Deploy to AWS
+        run: |
+          rsync -av --delete build/web/ /var/www/performanceapp/

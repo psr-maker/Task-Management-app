@@ -16,13 +16,20 @@ class AuthService {
       headers: {"Content-Type": "application/json"},
       body: jsonEncode(identifier),
     );
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      return data["attempts"];
-    } else {
-      final data = jsonDecode(response.body);
-      throw Exception(data["message"] ?? "Error sending OTP");
+    if (response.body.trim().isEmpty) {
+      throw Exception(
+        response.statusCode == 200
+            ? "Empty response from server"
+            : "Error sending OTP (HTTP ${response.statusCode})",
+      );
     }
+    final data = jsonDecode(response.body);
+    if (response.statusCode == 200) {
+      return data["attempts"] is int
+          ? data["attempts"] as int
+          : int.tryParse('${data["attempts"]}') ?? 0;
+    }
+    throw Exception(data["message"] ?? "Error sending OTP");
   }
 
   Future<Map<String, dynamic>> verifyOtp(String email, String otp) async {
