@@ -133,7 +133,7 @@ class _ManagerOvertimeCreateState extends State<ManagerOvertimeCreate> {
           ? "${_endController.text}:00"
           : _endController.text;
 
-      await OvertimeService.createOvertime(
+      final result = await OvertimeService.createOvertime(
         uid: selectedUid!,
         dept: selectedDept!,
         date: DateTime.parse(_dateController.text),
@@ -143,6 +143,12 @@ class _ManagerOvertimeCreateState extends State<ManagerOvertimeCreate> {
       );
 
       if (!mounted) return;
+
+      if (result["success"] == false) {
+        throw Exception(
+          result["message"]?.toString() ?? "Failed to create overtime",
+        );
+      }
 
       showTopMessage("Overtime request sent successfully", isError: false);
       await Future.delayed(const Duration(milliseconds: 700));
@@ -199,11 +205,24 @@ class _ManagerOvertimeCreateState extends State<ManagerOvertimeCreate> {
   }
 
   Future<void> pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final firstDate = DateTime(now.year - 1, 1, 1);
+    final lastDate = DateTime(2050);
+
+    var initialDate = today;
+    final existing = DateTime.tryParse(_dateController.text.trim());
+    if (existing != null) {
+      initialDate = DateTime(existing.year, existing.month, existing.day);
+    }
+    if (initialDate.isBefore(firstDate)) initialDate = firstDate;
+    if (initialDate.isAfter(lastDate)) initialDate = lastDate;
+
     final date = await showDatePicker(
       context: context,
-      firstDate: DateTime.now(),
-      lastDate: DateTime(2050),
-      initialDate: DateTime.now(),
+      firstDate: firstDate,
+      lastDate: lastDate,
+      initialDate: initialDate,
     );
 
     if (date == null) return;
