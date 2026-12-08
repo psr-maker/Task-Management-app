@@ -1,5 +1,5 @@
 
-name: Deploy Staff Web to AWS
+name: WorkPulse Flutter CI/CD
 
 on:
   push:
@@ -11,10 +11,10 @@ permissions:
 
 jobs:
   build-and-deploy:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout source code
         uses: actions/checkout@v4
 
       - name: Setup Flutter
@@ -23,15 +23,14 @@ jobs:
           flutter-version: '3.47.0'
           channel: stable
 
-      - name: Check Flutter Version
-        run: flutter --version
-
-      - name: Get Dependencies
+      - name: Get dependencies
         run: flutter pub get
 
       - name: Build Flutter Web
         run: flutter build web --release --no-wasm-dry-run
 
-      - name: Deploy to AWS
-        run: |
-          rsync -av --delete build/web/ /var/www/performanceapp/
+      - name: Upload Flutter build
+        uses: actions/upload-artifact@v4
+        with:
+          name: workpulse-web-build
+          path: build/web/
