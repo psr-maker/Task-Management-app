@@ -8,29 +8,121 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout source code
       - name: Checkout source code
         uses: actions/checkout@v4
 
+      # 2. Install Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.0'
           channel: stable
 
+      # 3. Install dependencies
       - name: Get dependencies
         run: flutter pub get
 
+      # 4. Check Flutter code
+      - name: Analyze Flutter code
+        run: flutter analyze
+
+      # 5. Build Flutter Web
       - name: Build Flutter Web
         run: flutter build web --release --no-wasm-dry-run
 
-      - name: Upload Flutter build
-        uses: actions/upload-artifact@v4
+      # 6. Create deployment ZIP
+      - name: Create frontend ZIP
+        run: |
+          cd build/web
+          zip -qr ../workpulse-frontend.zip .
+
+      # 7. Authenticate with AWS using OIDC
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          name: workpulse-web-build
-          path: build/web/
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      # 8. Upload frontend ZIP to S3
+      - name: Upload frontend to S3
+        env:
+          S3_BUCKET: workpulse-document-storage-364238922238-ap-south-1-an
+        run: |
+          S3_KEY="github-deploy/frontend/workpulse-${GITHUB_SHA}.zip"
+
+          aws s3 cp build/workpulse-frontend.zip \
+            "s3://${S3_BUCKET}/${S3_KEY}"
+
+          echo "S3_KEY=${S3_KEY}" >> "$GITHUB_ENV"
+
+      # 9. Deploy frontend to EC2 through SSM
+      - name: Deploy frontend to AWS EC2
+        env:
+          EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
+          S3_BUCKET: workpulse-document-storage-364238922238-ap-south-1-an
+        run: |
+          set -e
+
+          # Prepare deployment commands for EC2
+          jq -n \
+            --arg bucket "$S3_BUCKET" \
+            --arg key "$S3_KEY" \
+            '{
+              commands: [
+                "set -e",
+                ("aws s3 cp s3://\($bucket)/\($key) /tmp/workpulse-frontend.zip"),
+                "sudo rm -rf /var/www/performanceapp-new",
+                "sudo mkdir -p /var/www/performanceapp-new",
+                "sudo unzip -q /tmp/workpulse-frontend.zip -d /var/www/performanceapp-new",
+                "sudo chown -R ubuntu:www-data /var/www/performanceapp-new",
+                "sudo find /var/www/performanceapp-new -type d -exec chmod 755 {} +",
+                "sudo find /var/www/performanceapp-new -type f -exec chmod 644 {} +",
+                "sudo rm -rf /var/www/performanceapp-backup",
+                "sudo mv /var/www/performanceapp /var/www/performanceapp-backup",
+                "sudo mv /var/www/performanceapp-new /var/www/performanceapp || { sudo mv /var/www/performanceapp-backup /var/www/performanceapp; exit 1; }",
+                "sudo rm -rf /var/www/performanceapp-backup",
+                "sudo rm -f /tmp/workpulse-frontend.zip",
+                "echo Frontend deployment successful"
+              ]
+            }' > commands.json
+
+          # Send deployment command to EC2
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$EC2_INSTANCE_ID" \
+            --document-name "AWS-RunShellScript" \
+            --parameters file://commands.json \
+            --comment "WorkPulse Flutter frontend deployment" \
+            --query "Command.CommandId" \
+            --output text)
+
+          echo "SSM Command ID: $COMMAND_ID"
+
+          # Wait for deployment to finish
+          set +e
+          aws ssm wait command-executed \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$EC2_INSTANCE_ID"
+          WAIT_STATUS=$?
+          set -e
+
+          # Display deployment output
+          aws ssm get-command-invocation \
+            --command-id "$COMMAND_ID" \
+            --instance-id "$EC2_INSTANCE_ID" \
+            --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}' \
+            --output json
+
+          if [ "$WAIT_STATUS" -ne 0 ]; then
+            echo "Frontend deployment failed"
+            exit 1
+          fi
+
+          echo "Frontend deployment completed successfully"
