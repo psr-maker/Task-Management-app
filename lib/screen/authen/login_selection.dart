@@ -234,48 +234,90 @@ class _LoginSelectionState extends State<LoginSelection> {
   }
 
   Widget _webLoginCard(double cardWidth) {
-    return Container(
-      width: cardWidth,
-      padding: const EdgeInsets.fromLTRB(32, 36, 32, 32),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0D000000),
-            blurRadius: 30,
-            offset: Offset(0, 12),
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 650),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(20 * (1 - value), 0),
+            child: child,
           ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Welcome back',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF163824),
+        );
+      },
+      child: Container(
+        width: cardWidth,
+        padding: const EdgeInsets.fromLTRB(36, 40, 36, 36),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFFE6EBE8)),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F2E1C).withValues(alpha: 0.08),
+              blurRadius: 40,
+              offset: const Offset(0, 18),
             ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Sign in with your email to continue',
-            style: TextStyle(fontSize: 14, color: Color(0xFF5B6B60)),
-          ),
-          const SizedBox(height: 28),
-          _loginFields(isWebStyle: true),
-        ],
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEDF5F0),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.lock_outline_rounded,
+                color: Color(0xFF2C6737),
+                size: 22,
+              ),
+            ),
+            const SizedBox(height: 22),
+            const Text(
+              'Sign in',
+              style: TextStyle(
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF12261A),
+                letterSpacing: -0.8,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Enter your work email. We will send a one-time password.',
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.5,
+                color: Color(0xFF5F6F66),
+              ),
+            ),
+            const SizedBox(height: 28),
+            _loginFields(isWebStyle: true),
+            const SizedBox(height: 20),
+            const Text(
+              'Secure OTP login · No password stored on this device',
+              style: TextStyle(
+                fontSize: 12,
+                color: Color(0xFF8A968E),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _loginFields({required bool isWebStyle}) {
-    final labelColor = isWebStyle ? const Color(0xFF163824) : Colors.white;
-    final fieldFill = isWebStyle ? const Color(0xFFF4F7F5) : null;
+    final labelColor = isWebStyle ? const Color(0xFF12261A) : Colors.white;
+    final fieldFill = isWebStyle ? const Color(0xFFF5F8F6) : null;
 
     return Container(
       width: double.infinity,
@@ -302,14 +344,15 @@ class _LoginSelectionState extends State<LoginSelection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            "Email or Username",
+            "Work email",
             style: TextStyle(
               fontSize: isWebStyle ? 13 : 12,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w700,
               color: labelColor,
+              letterSpacing: 0.1,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           TextField(
             onChanged: (value) async {
               if (value.contains("@") && value.contains(".")) {
@@ -339,36 +382,69 @@ class _LoginSelectionState extends State<LoginSelection> {
               }
             },
             controller: emailController,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) {
+              if (!_isLoading) _sendOtp();
+            },
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 15,
               fontWeight: FontWeight.w500,
-              color: isWebStyle ? const Color(0xFF163824) : Colors.white,
+              color: isWebStyle ? const Color(0xFF12261A) : Colors.white,
             ),
             decoration: InputDecoration(
               hintText: 'name@company.com',
               hintStyle: TextStyle(
-                color: isWebStyle ? Colors.grey.shade500 : Colors.white54,
+                color: isWebStyle
+                    ? const Color(0xFF9AA59E)
+                    : Colors.white54,
+                fontWeight: FontWeight.w400,
+              ),
+              prefixIcon: Icon(
+                Icons.mail_outline_rounded,
+                size: 20,
+                color: isWebStyle
+                    ? const Color(0xFF6B7A71)
+                    : Colors.white70,
               ),
               filled: isWebStyle,
               fillColor: fieldFill,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(
+                  color: isWebStyle
+                      ? const Color(0xFFD7E0DA)
+                      : Colors.white38,
+                ),
+              ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide(
                   color: isWebStyle
                       ? const Color(0xFF2C6737)
                       : Colors.white,
+                  width: 1.5,
                 ),
               ),
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
-                vertical: 14,
-                horizontal: 12,
+                vertical: 16,
+                horizontal: 14,
               ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
+          if (isCheckingRole)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            ),
           if (emailRoleMessage != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -379,25 +455,24 @@ class _LoginSelectionState extends State<LoginSelection> {
                       ? const Color(0xFF2C6737)
                       : Colors.yellow,
                   fontSize: 12,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           const SizedBox(height: 24),
           SizedBox(
-            width: isWebStyle ? double.infinity : null,
-            child: Center(
-              child: AppButton(
-                text: "Send OTP",
-                isLoading: _isLoading,
-                onPressed: _isLoading ? null : _sendOtp,
-                txtcolor: isWebStyle
-                    ? Colors.white
-                    : const Color.fromARGB(255, 50, 99, 49),
-                color: isWebStyle
-                    ? const Color(0xFF2C6737)
-                    : Colors.white,
-              ),
+            width: double.infinity,
+            height: isWebStyle ? 48 : null,
+            child: AppButton(
+              text: "Continue with OTP",
+              isLoading: _isLoading,
+              onPressed: _isLoading ? null : _sendOtp,
+              txtcolor: isWebStyle
+                  ? Colors.white
+                  : const Color.fromARGB(255, 50, 99, 49),
+              color: isWebStyle
+                  ? const Color(0xFF2C6737)
+                  : Colors.white,
             ),
           ),
         ],
