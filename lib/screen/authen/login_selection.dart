@@ -45,18 +45,16 @@ class _LoginSelectionState extends State<LoginSelection> {
     setState(() => _isLoading = true);
 
     try {
-      await authService.sendOtp(emailController.text.trim());
+      final email = emailController.text.trim();
+      await authService.sendOtp(email);
 
-      _showMessage(
-        "OTP sent to ${emailController.text.trim()}",
-        isError: false,
-      );
+      if (!mounted) return;
 
-      // ✅ DO NOT reset loading before navigation
-      Navigator.pushReplacement(
+      // Go to OTP page as soon as the request succeeds.
+      await Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => Otpverify(email: emailController.text.trim()),
+          builder: (_) => Otpverify(email: email),
         ),
       );
     } catch (e) {

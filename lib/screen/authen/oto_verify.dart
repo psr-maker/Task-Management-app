@@ -256,8 +256,12 @@ class _OtpverifyState extends State<Otpverify> {
     return SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final screenWidth = constraints.maxWidth;
-          final screenHeight = constraints.maxHeight;
+          final screenWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.sizeOf(context).width;
+          final screenHeight = constraints.maxHeight.isFinite
+              ? constraints.maxHeight
+              : MediaQuery.sizeOf(context).height;
           final bool isMobile = screenWidth < 600;
           final bool isDesktop = AppLayout.isDesktop(context);
           final onColor = isDesktop ? WebTheme.ink : Colors.white;
@@ -269,56 +273,52 @@ class _OtpverifyState extends State<Otpverify> {
           final double contentWidth = isMobile
               ? screenWidth
               : isDesktop
-              ? 440
+              ? 420
               : 520;
-          final double horizontalPadding = isMobile ? 16 : 24;
+          final double horizontalPadding = isDesktop
+              ? 0
+              : isMobile
+                  ? 16
+                  : 24;
 
-          return SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPadding,
-              vertical: isMobile ? 20 : 30,
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: screenHeight - 40),
-              child: Center(
-                child: Container(
-                  width: contentWidth,
-                  padding: isDesktop
-                      ? const EdgeInsets.fromLTRB(28, 24, 28, 28)
-                      : EdgeInsets.zero,
-                  decoration: isDesktop
-                      ? BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: WebTheme.line),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x0D000000),
-                              blurRadius: 30,
-                              offset: Offset(0, 12),
-                            ),
-                          ],
-                        )
-                      : null,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (isDesktop)
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const LoginSelection(),
-                                ),
-                              );
-                            },
-                            icon: Icon(Icons.arrow_back_ios, color: onColor),
+          final form = Container(
+            width: contentWidth,
+            padding: isDesktop
+                ? const EdgeInsets.fromLTRB(28, 24, 28, 28)
+                : EdgeInsets.zero,
+            decoration: isDesktop
+                ? BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: WebTheme.line),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF0F2E1C).withValues(alpha: 0.08),
+                        blurRadius: 40,
+                        offset: const Offset(0, 18),
+                      ),
+                    ],
+                  )
+                : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (isDesktop)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      onPressed: () {
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LoginSelection(),
                           ),
-                        ),
+                        );
+                      },
+                      icon: Icon(Icons.arrow_back_ios, color: onColor),
+                    ),
+                  ),
                       // --------------------------------------------------
                       // SECURITY ICON
                       // --------------------------------------------------
@@ -502,24 +502,34 @@ class _OtpverifyState extends State<Otpverify> {
                       // --------------------------------------------------
                       // VERIFY BUTTON
                       // --------------------------------------------------
-                      SizedBox(
-                        width: isMobile ? double.infinity : 250,
-                        child: AppButton(
-                          text: "Verify OTP",
-                          isLoading: _isLoading,
-                          onPressed: _isLoading ? null : _verifyOtp,
-                          txtcolor: isDesktop
-                              ? Colors.white
-                              : const Color.fromARGB(255, 50, 99, 49),
-                          color: isDesktop ? WebTheme.brand : Colors.white,
-                        ),
-                      ),
-
-                      SizedBox(height: isMobile ? 20 : 30),
-                    ],
+                SizedBox(
+                  width: isDesktop ? double.infinity : isMobile ? double.infinity : 250,
+                  child: AppButton(
+                    text: "Verify OTP",
+                    isLoading: _isLoading,
+                    onPressed: _isLoading ? null : _verifyOtp,
+                    txtcolor: isDesktop
+                        ? Colors.white
+                        : const Color.fromARGB(255, 50, 99, 49),
+                    color: isDesktop ? WebTheme.brand : Colors.white,
                   ),
                 ),
-              ),
+                SizedBox(height: isMobile ? 20 : 30),
+              ],
+            ),
+          );
+
+          if (isDesktop) return form;
+
+          return SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPadding,
+              vertical: isMobile ? 20 : 30,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: screenHeight - 40),
+              child: Center(child: form),
             ),
           );
         },
