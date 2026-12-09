@@ -39,28 +39,53 @@ jobs:
       - name: Build Flutter Web
         run: flutter build web --release --no-wasm-dry-run
 
-      # 6. Create deployment ZIP
+      # 6. Create ZIP
       - name: Create frontend ZIP
         run: |
           cd build/web
           zip -qr ../workpulse-frontend.zip .
 
-      # 7. Configure AWS credentials using OIDC
+      # 7. Debug GitHub OIDC identity
+      - name: Debug GitHub OIDC identity
+        shell: bash
+        run: |
+          set -e
+
+          TOKEN=$(curl -fsS \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" \
+            | jq -r '.value')
+
+          if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then
+            echo "Failed to obtain GitHub OIDC token"
+            exit 1
+          fi
+
+          PAYLOAD=$(echo "$TOKEN" | cut -d '.' -f2 | tr '_-' '/+' | base64 -d 2>/dev/null)
+
+          echo "GitHub OIDC identity:"
+          echo "$PAYLOAD" | jq '{iss, aud, sub}'
+
+      # 8. Configure AWS credentials using OIDC
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ap-south-1
+          audience: sts.amazonaws.com
 
-      # 8. Verify AWS authentication
+      # 9. Verify AWS authentication
       - name: Verify AWS identity
-        run: aws sts get-caller-identity
+        run: |
+          aws sts get-caller-identity
 
-      # 9. Upload frontend ZIP to S3
+      # 10. Upload frontend ZIP to S3
       - name: Upload frontend to S3
         env:
           S3_BUCKET: workpulse-document-storage-364238922238-ap-south-1-an
         run: |
+          set -e
+
           S3_KEY="frontend-deploy/workpulse-${GITHUB_SHA}.zip"
 
           aws s3 cp build/workpulse-frontend.zip \
@@ -69,15 +94,21 @@ jobs:
 
           echo "S3_KEY=${S3_KEY}" >> "$GITHUB_ENV"
 
-          echo "Frontend uploaded successfully to S3"
+          echo "Frontend uploaded successfully"
 
-      # 10. Deploy frontend to EC2 using SSM
+      # 11. Deploy frontend to EC2 using SSM
       - name: Deploy frontend to AWS EC2
         env:
           EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
           S3_BUCKET: workpulse-document-storage-364238922238-ap-south-1-an
         run: |
           set -e
+
+          # Validate EC2 instance ID
+          if [ -z "$EC2_INSTANCE_ID" ]; then
+            echo "EC2_INSTANCE_ID secret is missing"
+            exit 1
+          fi
 
           # Prepare deployment commands
           jq -n \
@@ -127,7 +158,7 @@ jobs:
               ]
             }' > commands.json
 
-          # Send deployment command to EC2
+          # Send SSM command
           COMMAND_ID=$(aws ssm send-command \
             --instance-ids "$EC2_INSTANCE_ID" \
             --document-name "AWS-RunShellScript" \
@@ -138,7 +169,7 @@ jobs:
 
           echo "SSM Command ID: $COMMAND_ID"
 
-          # Wait for deployment completion (up to 5 minutes)
+          # Wait for deployment
           STATUS="Pending"
 
           for attempt in $(seq 1 60); do
@@ -165,7 +196,7 @@ jobs:
             sleep 5
           done
 
-          # Display deployment result
+          # Display deployment output
           aws ssm get-command-invocation \
             --command-id "$COMMAND_ID" \
             --instance-id "$EC2_INSTANCE_ID" \
