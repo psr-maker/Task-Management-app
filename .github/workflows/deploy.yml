@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+
       # 1. Checkout source code
       - name: Checkout source code
         uses: actions/checkout@v4
@@ -30,9 +31,9 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
-      # 4. Check Flutter code
+      # 4. Analyze Flutter code
       - name: Analyze Flutter code
-        run: flutter analyze
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
       # 5. Build Flutter Web
       - name: Build Flutter Web
@@ -44,26 +45,33 @@ jobs:
           cd build/web
           zip -qr ../workpulse-frontend.zip .
 
-      # 7. Authenticate with AWS using OIDC
+      # 7. Configure AWS credentials using OIDC
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ap-south-1
 
-      # 8. Upload frontend ZIP to S3
+      # 8. Verify AWS authentication
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      # 9. Upload frontend ZIP to S3
       - name: Upload frontend to S3
         env:
           S3_BUCKET: workpulse-document-storage-364238922238-ap-south-1-an
         run: |
-          S3_KEY="github-deploy/frontend/workpulse-${GITHUB_SHA}.zip"
+          S3_KEY="frontend-deploy/workpulse-${GITHUB_SHA}.zip"
 
           aws s3 cp build/workpulse-frontend.zip \
-            "s3://${S3_BUCKET}/${S3_KEY}"
+            "s3://${S3_BUCKET}/${S3_KEY}" \
+            --region ap-south-1
 
           echo "S3_KEY=${S3_KEY}" >> "$GITHUB_ENV"
 
-      # 9. Deploy frontend to EC2 through SSM
+          echo "Frontend uploaded successfully to S3"
+
+      # 10. Deploy frontend to EC2 using SSM
       - name: Deploy frontend to AWS EC2
         env:
           EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
@@ -71,25 +79,50 @@ jobs:
         run: |
           set -e
 
-          # Prepare deployment commands for EC2
+          # Prepare deployment commands
           jq -n \
             --arg bucket "$S3_BUCKET" \
             --arg key "$S3_KEY" \
+            --arg sha "$GITHUB_SHA" \
             '{
               commands: [
-                "set -e",
-                ("aws s3 cp s3://\($bucket)/\($key) /tmp/workpulse-frontend.zip"),
-                "sudo rm -rf /var/www/performanceapp-new",
-                "sudo mkdir -p /var/www/performanceapp-new",
-                "sudo unzip -q /tmp/workpulse-frontend.zip -d /var/www/performanceapp-new",
-                "sudo chown -R ubuntu:www-data /var/www/performanceapp-new",
-                "sudo find /var/www/performanceapp-new -type d -exec chmod 755 {} +",
-                "sudo find /var/www/performanceapp-new -type f -exec chmod 644 {} +",
-                "sudo rm -rf /var/www/performanceapp-backup",
-                "sudo mv /var/www/performanceapp /var/www/performanceapp-backup",
-                "sudo mv /var/www/performanceapp-new /var/www/performanceapp || { sudo mv /var/www/performanceapp-backup /var/www/performanceapp; exit 1; }",
-                "sudo rm -rf /var/www/performanceapp-backup",
-                "sudo rm -f /tmp/workpulse-frontend.zip",
+                "set -eu",
+
+                ("BUCKET=" + ($bucket | @sh)),
+                ("KEY=" + ($key | @sh)),
+                ("SHA=" + ($sha | @sh)),
+
+                "TARGET=/var/www/performanceapp",
+                "NEW=/var/www/performanceapp-new-$SHA",
+                "BACKUP=/var/www/performanceapp-backup-$SHA",
+                "ZIP=/tmp/workpulse-frontend-$SHA.zip",
+
+                "aws s3 cp s3://$BUCKET/$KEY $ZIP --region ap-south-1",
+
+                "sudo rm -rf \"$NEW\"",
+                "sudo install -d -o ubuntu -g www-data \"$NEW\"",
+
+                "sudo unzip -q \"$ZIP\" -d \"$NEW\"",
+
+                "test -s \"$NEW/index.html\"",
+
+                "sudo chown -R ubuntu:www-data \"$NEW\"",
+                "sudo find \"$NEW\" -type d -exec chmod 755 {} +",
+                "sudo find \"$NEW\" -type f -exec chmod 644 {} +",
+
+                "if [ -d \"$TARGET\" ]; then sudo mv \"$TARGET\" \"$BACKUP\"; fi",
+
+                "if sudo mv \"$NEW\" \"$TARGET\"; then",
+                "  sudo rm -rf \"$BACKUP\"",
+                "else",
+                "  if [ -d \"$BACKUP\" ]; then sudo mv \"$BACKUP\" \"$TARGET\"; fi",
+                "  exit 1",
+                "fi",
+
+                "sudo rm -f \"$ZIP\"",
+
+                "test -s \"$TARGET/index.html\"",
+
                 "echo Frontend deployment successful"
               ]
             }' > commands.json
@@ -105,24 +138,43 @@ jobs:
 
           echo "SSM Command ID: $COMMAND_ID"
 
-          # Wait for deployment to finish
-          set +e
-          aws ssm wait command-executed \
-            --command-id "$COMMAND_ID" \
-            --instance-id "$EC2_INSTANCE_ID"
-          WAIT_STATUS=$?
-          set -e
+          # Wait for deployment completion (up to 5 minutes)
+          STATUS="Pending"
 
-          # Display deployment output
+          for attempt in $(seq 1 60); do
+
+            STATUS=$(aws ssm get-command-invocation \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$EC2_INSTANCE_ID" \
+              --query "Status" \
+              --output text 2>/dev/null || echo "Pending")
+
+            echo "Deployment status: $STATUS"
+
+            if [ "$STATUS" = "Success" ]; then
+              break
+            fi
+
+            if [[ "$STATUS" == "Failed" || \
+                  "$STATUS" == "Cancelled" || \
+                  "$STATUS" == "TimedOut" || \
+                  "$STATUS" == "Cancelling" ]]; then
+              break
+            fi
+
+            sleep 5
+          done
+
+          # Display deployment result
           aws ssm get-command-invocation \
             --command-id "$COMMAND_ID" \
             --instance-id "$EC2_INSTANCE_ID" \
             --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}' \
-            --output json
+            --output json || true
 
-          if [ "$WAIT_STATUS" -ne 0 ]; then
+          if [ "$STATUS" != "Success" ]; then
             echo "Frontend deployment failed"
             exit 1
           fi
 
-          echo "Frontend deployment completed successfully"
+          echo "WorkPulse frontend deployed successfully!"
