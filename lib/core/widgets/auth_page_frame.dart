@@ -34,22 +34,17 @@ class AuthPageFrame extends StatelessWidget {
           Expanded(flex: 5, child: _brandPanel()),
           Expanded(
             flex: 4,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 48,
-                    vertical: 48,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - 96,
-                      maxWidth: 420,
-                    ),
-                    child: Center(child: form),
-                  ),
-                );
-              },
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 48,
+                  vertical: 48,
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: form,
+                ),
+              ),
             ),
           ),
         ],
@@ -71,153 +66,144 @@ class AuthPageFrame extends StatelessWidget {
           ),
         );
       },
-      child: SizedBox.expand(
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [_deep, _mid, _leaf],
-              stops: [0.0, 0.55, 1.0],
-            ),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [_deep, _mid, _leaf],
+            stops: [0.0, 0.55, 1.0],
           ),
-          child: Stack(
-            children: [
-              Positioned(
-                top: -80,
-                right: -60,
-                child: _orb(220, Colors.white.withValues(alpha: 0.06)),
-              ),
-              Positioned(
-                bottom: -40,
-                left: -50,
-                child: _orb(180, Colors.white.withValues(alpha: 0.05)),
-              ),
-              Positioned(
-                top: 120,
-                left: 80,
-                child: _orb(
-                  90,
-                  const Color(0xFF86EFAC).withValues(alpha: 0.12),
-                ),
-              ),
-              Positioned.fill(
-                child: CustomPaint(painter: _GridPainter()),
-              ),
-              Positioned.fill(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(56, 48, 56, 48),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -80,
+              right: -60,
+              child: _orb(220, Colors.white.withValues(alpha: 0.06)),
+            ),
+            Positioned(
+              bottom: -40,
+              left: -50,
+              child: _orb(180, Colors.white.withValues(alpha: 0.05)),
+            ),
+            Positioned(
+              top: 120,
+              left: 80,
+              child: _orb(90, const Color(0xFF86EFAC).withValues(alpha: 0.12)),
+            ),
+            Positioned.fill(
+              child: CustomPaint(painter: _GridPainter()),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(56, 48, 56, 48),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.2),
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: Image.asset(
-                                'assets/flower.png',
-                                errorBuilder: (context, error, stackTrace) =>
-                                    const Icon(
-                                  Icons.eco_rounded,
-                                  color: Colors.white,
-                                  size: 24,
-                                ),
-                              ),
-                            ),
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
                           ),
-                          const SizedBox(width: 12),
-                          Text(
-                            headline,
-                            style: const TextStyle(
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Image.asset(
+                            'assets/flower.png',
+                            errorBuilder: (context, error, stackTrace) =>
+                                const Icon(
+                              Icons.eco_rounded,
                               color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.5,
+                              size: 24,
                             ),
                           ),
-                        ],
-                      ),
-                      const Spacer(),
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(begin: 0, end: 1),
-                        duration: const Duration(milliseconds: 900),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, value, child) {
-                          return Opacity(
-                            opacity: value,
-                            child: Transform.translate(
-                              offset: Offset(0, 18 * (1 - value)),
-                              child: child,
-                            ),
-                          );
-                        },
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              headline,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.95),
-                                fontSize: 56,
-                                fontWeight: FontWeight.w800,
-                                height: 1.05,
-                                letterSpacing: -1.8,
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            ConstrainedBox(
-                              constraints:
-                                  const BoxConstraints(maxWidth: 420),
-                              child: Text(
-                                subtitle,
-                                style: TextStyle(
-                                  color:
-                                      Colors.white.withValues(alpha: 0.78),
-                                  fontSize: 17,
-                                  height: 1.55,
-                                  fontWeight: FontWeight.w400,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 36),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 10,
-                              children: const [
-                                _FeatureChip(label: 'Goals'),
-                                _FeatureChip(label: 'Tasks'),
-                                _FeatureChip(label: 'Productivity'),
-                              ],
-                            ),
-                          ],
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 12),
                       Text(
-                        'Poornasree Equipments',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          letterSpacing: 0.2,
+                        headline,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
                         ),
                       ),
                     ],
                   ),
-                ),
+                  const Spacer(),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 900),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, value, child) {
+                      return Opacity(
+                        opacity: value,
+                        child: Transform.translate(
+                          offset: Offset(0, 18 * (1 - value)),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          headline,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.95),
+                            fontSize: 56,
+                            fontWeight: FontWeight.w800,
+                            height: 1.05,
+                            letterSpacing: -1.8,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420),
+                          child: Text(
+                            subtitle,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.78),
+                              fontSize: 17,
+                              height: 1.55,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 36),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: const [
+                            _FeatureChip(label: 'Goals'),
+                            _FeatureChip(label: 'Tasks'),
+                            _FeatureChip(label: 'Productivity'),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    'Poornasree Equipments',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.55),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
