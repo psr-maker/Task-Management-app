@@ -12,15 +12,13 @@ import 'package:firebase_core/firebase_core.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Initialize Firebase
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // Initialize notifications 
+
   await NotificationService.initialize();
 
-  // Initialize SharedPreferences
   await SharedPreferences.getInstance();
 
   runApp(const MyApp());
@@ -64,4 +62,3 @@ class MyApp extends StatelessWidget {
     );
   }
 }
-// abcd efgh ijkl mnop qrst uvwx yz
