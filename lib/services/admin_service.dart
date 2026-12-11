@@ -849,9 +849,17 @@ class AdminService {
       try {
         final decoded = jsonDecode(trimmed);
         if (decoded is Map) {
-          detail = '${decoded['message'] ?? decoded['Message'] ?? decoded['title'] ?? ''}'
-              .trim();
-          if (detail.isEmpty) {
+          final message =
+              '${decoded['message'] ?? decoded['Message'] ?? decoded['title'] ?? ''}'
+                  .trim();
+          final extra = '${decoded['detail'] ?? decoded['error'] ?? ''}'.trim();
+          if (message.isNotEmpty && extra.isNotEmpty && extra != message) {
+            detail = '$message ($extra)';
+          } else if (message.isNotEmpty) {
+            detail = message;
+          } else if (extra.isNotEmpty) {
+            detail = extra;
+          } else {
             detail = trimmed;
           }
         } else if (decoded is String) {
