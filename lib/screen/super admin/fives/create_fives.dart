@@ -264,23 +264,30 @@ class _FiveSpointsState extends State<FiveSpoints>
     }
 
     setState(() => _saving = true);
-    final ok = await AdminService.saveFiveSPoints(
-      dept: selectedDept!,
-      month: selectedMonth,
-      period: _autoPeriod,
-      groupId: selectedGroupId!,
-      points: points,
-      year: selectedYear,
-    );
-    if (!mounted) return;
-    setState(() => _saving = false);
-
-    if (ok) {
-      _toast('5S points saved', isError: false);
+    try {
+      final result = await AdminService.saveFiveSPoints(
+        dept: selectedDept!,
+        month: selectedMonth,
+        period: _autoPeriod,
+        groupId: selectedGroupId!,
+        points: points,
+        year: selectedYear,
+      );
+      if (!mounted) return;
+      final avg = result['departmentAverage'];
+      final groupsScored = result['groupsScored'];
+      final avgText = avg == null
+          ? '5S points saved'
+          : 'Saved. Dept avg: ${avg} (${groupsScored ?? '?'} groups)';
+      _toast(avgText, isError: false);
       _pointsController.clear();
       if (_tabs.index == 2) _loadHistory();
-    } else {
-      _toast('Failed to save 5S points', isError: true);
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      _toast(msg.isEmpty ? 'Failed to save 5S points' : msg, isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 

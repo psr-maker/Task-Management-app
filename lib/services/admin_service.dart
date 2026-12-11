@@ -940,7 +940,9 @@ class AdminService {
     ];
   }
 
-  static Future<bool> saveFiveSPoints({
+  /// Saves group 5S points. Throws with exact API message on failure.
+  /// Response may include departmentAverage (avg of all group scores).
+  static Future<Map<String, dynamic>> saveFiveSPoints({
     required String dept,
     required int month,
     required int period,
@@ -948,25 +950,37 @@ class AdminService {
     required int points,
     int? year,
   }) async {
-    try {
-      final response = await http.post(
-        Uri.parse("$baseUrl/Manager/fiveSpoints"),
-        headers: await _authHeaders(),
-        body: jsonEncode({
-          "department": dept,
-          "month": month,
-          "period": period,
-          "groupId": groupId,
-          "year": year ?? DateTime.now().year,
-          "points": points,
-        }),
-      );
+    final response = await http.post(
+      Uri.parse("$baseUrl/Manager/fiveSpoints"),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        "department": dept,
+        "month": month,
+        "period": period,
+        "groupId": groupId,
+        "year": year ?? DateTime.now().year,
+        "points": points,
+      }),
+    );
 
-      return response.statusCode == 200;
-    } catch (e) {
-      print("5S Error: $e");
-      return false;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        _fiveSApiError(
+          response.statusCode,
+          response.body,
+          'Failed to save 5S points',
+        ),
+      );
     }
+
+    if (response.body.trim().isEmpty) {
+      return {'message': '5S points saved successfully.'};
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) return decoded;
+    if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    return {'message': '5S points saved successfully.'};
   }
 
   static Future<bool> addWarranty({
