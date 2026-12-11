@@ -364,6 +364,19 @@ class _TaskCardState extends State<Taskstatus> {
 
   bool get isCompleted => selectedStatus == TaskStatus.completed;
 
+  bool get _allowSubtasks =>
+      widget.task['allowSubtasks'] == true ||
+      widget.task['AllowSubtasks'] == true;
+
+  bool get _canCompleteMain {
+    final raw = widget.task['canCompleteMain'];
+    if (raw == false) return false;
+    if (!_allowSubtasks) return true;
+    final total = int.tryParse('${widget.task['subtasksTotal'] ?? 0}') ?? 0;
+    final done = int.tryParse('${widget.task['subtasksCompleted'] ?? 0}') ?? 0;
+    return total > 0 && done == total;
+  }
+
   void _notifyGoalRefresh() {
     try {
       final refresh = context.read<DataRefreshNotifier>();
@@ -421,6 +434,18 @@ class _TaskCardState extends State<Taskstatus> {
       if (people is List) widget.task["assignedTo"] = people;
       final done = readGoalInt(details, _completedQtyKeys);
       if (done != null) widget.task["completedQuantity"] = done;
+      if (details.containsKey('allowSubtasks')) {
+        widget.task['allowSubtasks'] = details['allowSubtasks'] == true;
+      }
+      if (details.containsKey('canCompleteMain')) {
+        widget.task['canCompleteMain'] = details['canCompleteMain'] != false;
+      }
+      if (details['subtasksTotal'] != null) {
+        widget.task['subtasksTotal'] = details['subtasksTotal'];
+      }
+      if (details['subtasksCompleted'] != null) {
+        widget.task['subtasksCompleted'] = details['subtasksCompleted'];
+      }
       _applyStoredStatus(details);
       if (mounted) setState(() {});
       widget.onTaskDataUpdated?.call();
@@ -947,6 +972,13 @@ class _TaskCardState extends State<Taskstatus> {
                               final previous = selectedStatus;
                               int? achievedQuantity;
                               if (value == TaskStatus.completed) {
+                                if (!_canCompleteMain) {
+                                  showAppMessage(
+                                    context,
+                                    'Complete all subtasks before completing the main task.',
+                                  );
+                                  return;
+                                }
                                 await Future<void>.delayed(
                                   const Duration(milliseconds: 300),
                                 );

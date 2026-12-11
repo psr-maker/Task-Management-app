@@ -82,6 +82,7 @@ class _CreateTaskPageState extends State<Createtask> {
   final TextEditingController endTimeController = TextEditingController();
   TimeOfDay? startTime;
   TimeOfDay? endTime;
+  bool _allowSubtasks = false;
   bool _isLoading = false;
   DateTime? createdDate;
   DateTime? dueDate;
@@ -918,7 +919,8 @@ class _CreateTaskPageState extends State<Createtask> {
       startTime: startTime != null ? formatTimeOfDay(startTime!) : null,
       endTime: endTime != null ? formatTimeOfDay(endTime!) : null,
       assignedToIds: _taskAssignedIds.toList(),
-      quantitySplits: quantitySplits,
+      quantitySplits: _allowSubtasks ? const [] : quantitySplits,
+      allowSubtasks: _allowSubtasks,
     );
 
     setState(() => _isLoading = false);
@@ -1737,11 +1739,39 @@ class _CreateTaskPageState extends State<Createtask> {
             }),
           ),
         ),
-        if (selectedPerformanceType == 'Qty') ...[
+        if (selectedPerformanceType == 'Qty' && !_allowSubtasks) ...[
           _webBox('Quantity', _webText(quantityController, 'Quantity', keyboard: TextInputType.number, formatters: [FilteringTextInputFormatter.digitsOnly], onChanged: (_) => setState(() {}))),
           const SizedBox(height: 6),
           _quantitySplitSection(),
         ],
+        const SizedBox(height: 4),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            'Allow subtasks',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: WebTheme.inkOf(context),
+            ),
+          ),
+          subtitle: Text(
+            'Assignees add dated subtasks; main task completes only after all are done.',
+            style: TextStyle(
+              fontSize: 11,
+              color: WebTheme.inkOf(context).withValues(alpha: 0.65),
+            ),
+          ),
+          value: _allowSubtasks,
+          onChanged: (v) => setState(() {
+            _allowSubtasks = v;
+            if (v) {
+              selectedPerformanceType = 'Default';
+              quantityController.clear();
+              _quantityShares.clear();
+            }
+          }),
+        ),
         const SizedBox(height: 4),
         _webStaff(
           () => _pickUsers(_taskAssignedIds, title: 'Assign members'),
@@ -2048,7 +2078,7 @@ class _CreateTaskPageState extends State<Createtask> {
             ),
           ),
         ),
-        if (selectedPerformanceType == "Qty") ...[
+        if (selectedPerformanceType == "Qty" && !_allowSubtasks) ...[
           const SizedBox(height: 20),
           CustomFormWidgets.label(context, "Qty"),
           const SizedBox(height: 8),
@@ -2062,6 +2092,27 @@ class _CreateTaskPageState extends State<Createtask> {
           const SizedBox(height: 12),
           _quantitySplitSection(),
         ],
+
+        const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(
+            'Allow subtasks',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          subtitle: const Text(
+            'Assignees add dated subtasks; complete main task manually after all subtasks are done.',
+          ),
+          value: _allowSubtasks,
+          onChanged: (v) => setState(() {
+            _allowSubtasks = v;
+            if (v) {
+              selectedPerformanceType = 'Default';
+              quantityController.clear();
+              _quantityShares.clear();
+            }
+          }),
+        ),
 
         const SizedBox(height: 20),
         Row(

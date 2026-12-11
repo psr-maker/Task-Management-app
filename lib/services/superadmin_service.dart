@@ -296,6 +296,7 @@ class SuperAdminService {
     String? endTime,
     required List<int> assignedToIds,
     List<Map<String, dynamic>> quantitySplits = const [],
+    bool allowSubtasks = false,
   }) async {
     try {
       final token = await AuthService.getToken();
@@ -342,6 +343,8 @@ class SuperAdminService {
         if (formattedEndTime != null) "endTime": formattedEndTime,
 
         "assignedToIds": assignedToIds,
+
+        "allowSubtasks": allowSubtasks,
       };
 
       print("CREATE TASK BODY:");

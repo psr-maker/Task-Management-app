@@ -26,6 +26,12 @@ class TaskModel {
   final String? goalCode;
   final String? startTime;
   final String? endTime;
+  final bool allowSubtasks;
+  final String? parentTaskCode;
+  final int subtasksTotal;
+  final int subtasksCompleted;
+  final bool canCompleteMain;
+  final List<Map<String, dynamic>> subtasks;
   TaskModel({
     required this.taskCode,
     required this.task,
@@ -52,6 +58,12 @@ class TaskModel {
     this.goalCode,
     this.startTime,
     this.endTime,
+    this.allowSubtasks = false,
+    this.parentTaskCode,
+    this.subtasksTotal = 0,
+    this.subtasksCompleted = 0,
+    this.canCompleteMain = true,
+    this.subtasks = const [],
   });
 
   factory TaskModel.fromJson(Map<String, dynamic> json) {
@@ -107,8 +119,25 @@ class TaskModel {
       goalCode: json['goalCode'],
       startTime: json['startTime'],
       endTime: json['endTime'],
+      allowSubtasks: json['allowSubtasks'] == true ||
+          json['AllowSubtasks'] == true,
+      parentTaskCode: (json['parentTaskCode'] ?? json['ParentTaskCode'])
+          ?.toString(),
+      subtasksTotal: int.tryParse('${json['subtasksTotal'] ?? 0}') ?? 0,
+      subtasksCompleted:
+          int.tryParse('${json['subtasksCompleted'] ?? 0}') ?? 0,
+      canCompleteMain: json['canCompleteMain'] != false,
+      subtasks: _parseSubtasks(json['subtasks']),
     );
   }
+}
+
+List<Map<String, dynamic>> _parseSubtasks(dynamic raw) {
+  if (raw is! List) return const [];
+  return raw
+      .whereType<Map>()
+      .map((e) => Map<String, dynamic>.from(e))
+      .toList();
 }
 
 String? _assignedByLabel(dynamic raw) {

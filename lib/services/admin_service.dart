@@ -630,6 +630,55 @@ class AdminService {
     return {};
   }
 
+  /// Assignee creates a dated subtask under a main task with AllowSubtasks.
+  static Future<Map<String, dynamic>> createSubTask({
+    required String parentTaskCode,
+    required String task,
+    required String description,
+    required DateTime startDate,
+    required DateTime dueDate,
+    String? priority,
+  }) async {
+    final token = await AuthService.getToken();
+    if (token == null) throw Exception("User not logged in");
+
+    final response = await http.post(
+      Uri.parse("$baseUrl/Manager/create-subtask"),
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer $token",
+      },
+      body: jsonEncode({
+        "parentTaskCode": parentTaskCode,
+        "task": task,
+        "description": description,
+        "start_date": startDate.toIso8601String(),
+        "due_Date": dueDate.toIso8601String(),
+        if (priority != null && priority.isNotEmpty) "priority": priority,
+      }),
+    );
+
+    if (response.statusCode != 200 && response.statusCode != 201) {
+      var message = "Failed to create subtask";
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded["message"] != null) {
+          message = decoded["message"].toString();
+        } else if (decoded is String && decoded.trim().isNotEmpty) {
+          message = decoded;
+        }
+      } catch (_) {}
+      throw Exception(message);
+    }
+
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) return decoded;
+      if (decoded is Map) return Map<String, dynamic>.from(decoded);
+    } catch (_) {}
+    return {};
+  }
+
   static Future<List<dynamic>> getTasksByDepartment(String department) async {
     final encoded = Uri.encodeComponent(department.trim());
     final url = Uri.parse("$baseUrl/Manager/allStafftask/$encoded");

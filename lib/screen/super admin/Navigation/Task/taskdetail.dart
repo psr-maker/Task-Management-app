@@ -122,7 +122,9 @@ class _TaskDetailsState extends State<TaskDetails> {
         _role = role;
         isLoading = false;
       });
-      if (fetchedTask.status.toLowerCase() == "completed") {
+      if (fetchedTask.status.toLowerCase() == "completed" &&
+          (fetchedTask.parentTaskCode == null ||
+              fetchedTask.parentTaskCode!.isEmpty)) {
         await fetchReview();
       }
 
@@ -419,7 +421,11 @@ class _TaskDetailsState extends State<TaskDetails> {
                 ),
                 const SizedBox(height: 15),
 
-                if (task!.status.toLowerCase() == "completed") ...[
+                _subtasksPanel(),
+
+                if (task!.status.toLowerCase() == "completed" &&
+                    (task!.parentTaskCode == null ||
+                        task!.parentTaskCode!.isEmpty)) ...[
                   buildReviewDetails(),
                 ],
               ],
@@ -500,7 +506,11 @@ class _TaskDetailsState extends State<TaskDetails> {
                   const SizedBox(height: 12),
                   _shareAssignments(),
                 ],
-                if (task!.status.toLowerCase() == 'completed') ...[
+                const SizedBox(height: 12),
+                _subtasksPanel(),
+                if (task!.status.toLowerCase() == 'completed' &&
+                    (task!.parentTaskCode == null ||
+                        task!.parentTaskCode!.isEmpty)) ...[
                   const SizedBox(height: 14),
                   buildReviewDetails(),
                 ],
@@ -1161,6 +1171,331 @@ class _TaskDetailsState extends State<TaskDetails> {
     final text = value.toString().trim();
     if (text.isEmpty || text.toLowerCase() == 'null') return null;
     return int.tryParse(text) ?? num.tryParse(text)?.round();
+  }
+
+  bool get _isMainWithSubtasks =>
+      task != null &&
+      task!.allowSubtasks &&
+      (task!.parentTaskCode == null || task!.parentTaskCode!.isEmpty);
+
+  bool get _isAssigneeOfTask {
+    if (_userId == null || task == null) return false;
+    for (final u in task!.assignedTo) {
+      if (u is! Map) continue;
+      final id = int.tryParse('${u['userId'] ?? u['UserId'] ?? ''}');
+      if (id == _userId) return true;
+    }
+    // Fallback: raw assignedTo may include nested maps
+    final raw = _rawTask['assignedTo'];
+    if (raw is List) {
+      for (final u in raw) {
+        if (u is! Map) continue;
+        final id = int.tryParse('${u['userId'] ?? u['UserId'] ?? ''}');
+        if (id == _userId) return true;
+      }
+    }
+    return false;
+  }
+
+  Widget _subtasksPanel() {
+    if (task == null) return const SizedBox.shrink();
+
+    if (task!.parentTaskCode != null && task!.parentTaskCode!.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(
+          'Subtask of ${task!.parentTaskCode}',
+          style: TextStyle(
+            fontSize: 12,
+            color: WebTheme.mutedOf(context),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+    }
+
+    if (!_isMainWithSubtasks) return const SizedBox.shrink();
+
+    final isCompleted =
+        task!.status.toLowerCase().trim() == 'completed';
+    final children = task!.subtasks;
+    final ink = WebTheme.inkOf(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Subtasks (${task!.subtasksCompleted}/${task!.subtasksTotal})',
+                style: _heading(context),
+              ),
+            ),
+            if (_isAssigneeOfTask && !isCompleted)
+              TextButton.icon(
+                onPressed: _showAddSubtaskDialog,
+                icon: Icon(Icons.add, size: 18, color: WebTheme.brand),
+                label: Text(
+                  'Add',
+                  style: TextStyle(
+                    color: WebTheme.brand,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          task!.canCompleteMain
+              ? 'All subtasks done — you can complete the main task.'
+              : 'Complete every subtask, then mark the main task complete.',
+          style: TextStyle(fontSize: 12, color: WebTheme.mutedOf(context)),
+        ),
+        const SizedBox(height: 10),
+        if (children.isEmpty)
+          Text(
+            'No subtasks yet. Add dated work items (e.g. 1–9, 9–21).',
+            style: TextStyle(fontSize: 13, color: ink.withValues(alpha: 0.7)),
+          )
+        else
+          ...children.map(_subtaskTile),
+        if (_isAssigneeOfTask && !isCompleted && task!.canCompleteMain) ...[
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton(
+              onPressed: _completeMainTask,
+              style: FilledButton.styleFrom(backgroundColor: WebTheme.brand),
+              child: const Text('Complete main task'),
+            ),
+          ),
+        ],
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  Widget _subtaskTile(Map<String, dynamic> row) {
+    final code = '${row['taskCode'] ?? ''}';
+    final title = '${row['task'] ?? ''}';
+    final status = TaskUtils.parseStatus('${row['status'] ?? ''}');
+    final start = AppHelpers.formatDate(row['createdAt']?.toString());
+    final due = AppHelpers.formatDate(row['dueDate']?.toString());
+    final done = status == TaskStatus.completed;
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: WebTheme.surfaceOf(context),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: WebTheme.lineOf(context)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: WebTheme.inkOf(context),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '$start → $due',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: WebTheme.mutedOf(context),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                StatusChip(
+                  icon: Icons.circle,
+                  text: TaskUtils.getStatusText(status),
+                  color: WebTheme.brand,
+                ),
+              ],
+            ),
+          ),
+          if (!done && _isAssigneeOfTask)
+            TextButton(
+              onPressed: () => _completeSubtask(code),
+              child: Text(
+                'Done',
+                style: TextStyle(
+                  color: WebTheme.brand,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAddSubtaskDialog() async {
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    DateTime? start = DateTime.tryParse(task?.createdAt ?? '');
+    DateTime? due = DateTime.tryParse(task?.dueDate ?? '');
+    start ??= DateTime.now();
+    due ??= start;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setLocal) {
+            Future<void> pickDate({required bool isStart}) async {
+              final initial = isStart ? start! : due!;
+              final picked = await showDatePicker(
+                context: ctx,
+                initialDate: initial,
+                firstDate: DateTime(2000),
+                lastDate: DateTime(2100),
+              );
+              if (picked == null) return;
+              setLocal(() {
+                if (isStart) {
+                  start = picked;
+                  if (due!.isBefore(start!)) due = start;
+                } else {
+                  due = picked;
+                  if (due!.isBefore(start!)) start = due;
+                }
+              });
+            }
+
+            return AlertDialog(
+              title: const Text('Add subtask'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: titleCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'What was done',
+                        hintText: 'e.g. Week 1 cleaning',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: descCtrl,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Notes (optional)',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('From'),
+                      subtitle: Text(AppHelpers.formatDate(start.toString())),
+                      trailing: const Icon(Icons.calendar_today, size: 18),
+                      onTap: () => pickDate(isStart: true),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('To'),
+                      subtitle: Text(AppHelpers.formatDate(due.toString())),
+                      trailing: const Icon(Icons.calendar_today, size: 18),
+                      onTap: () => pickDate(isStart: false),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    if (titleCtrl.text.trim().isEmpty) return;
+                    Navigator.pop(ctx, true);
+                  },
+                  child: const Text('Create'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (ok != true || !mounted) return;
+
+    try {
+      await AdminService.createSubTask(
+        parentTaskCode: task!.taskCode,
+        task: titleCtrl.text.trim(),
+        description: descCtrl.text.trim(),
+        startDate: start!,
+        dueDate: due!,
+        priority: task!.priority,
+      );
+      showTopMessage('Subtask added', isError: false);
+      await fetchTaskDetails();
+      if (mounted) {
+        context.read<DataRefreshNotifier>().refreshTasks();
+      }
+    } catch (e) {
+      showTopMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _completeSubtask(String taskCode) async {
+    if (taskCode.isEmpty) return;
+    try {
+      await AdminService.updateTaskStatus(
+        taskCode: taskCode,
+        status: TaskStatus.completed,
+      );
+      showTopMessage('Subtask completed', isError: false);
+      await fetchTaskDetails();
+      if (mounted) {
+        context.read<DataRefreshNotifier>().refreshTasks();
+      }
+    } catch (e) {
+      showTopMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    }
+  }
+
+  Future<void> _completeMainTask() async {
+    if (task == null) return;
+    try {
+      await AdminService.updateTaskStatus(
+        taskCode: task!.taskCode,
+        status: TaskStatus.completed,
+      );
+      showTopMessage('Main task completed', isError: false);
+      await fetchTaskDetails();
+      if (mounted) {
+        context.read<DataRefreshNotifier>().refreshTasks();
+        context.read<DataRefreshNotifier>().refreshGoals();
+      }
+    } catch (e) {
+      showTopMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    }
   }
 
   Widget buildReviewDetails() {
