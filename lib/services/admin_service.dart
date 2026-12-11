@@ -929,7 +929,13 @@ class AdminService {
       return [];
     }
     if (response.statusCode != 200) {
-      throw Exception(response.body.isEmpty ? "Failed to load history" : response.body);
+      throw Exception(
+        _fiveSApiError(
+          response.statusCode,
+          response.body,
+          'Failed to load history',
+        ),
+      );
     }
     final decoded = jsonDecode(response.body);
     if (decoded == null) return [];

@@ -32,6 +32,9 @@ class _FiveSpointsState extends State<FiveSpoints>
   int selectedYear = DateTime.now().year;
   int selectedMonth = DateTime.now().month;
 
+  /// History month filter: null = all months; set = that month's group points.
+  int? historyMonth = DateTime.now().month;
+
   /// API still stores a period; auto from calendar day (no UI).
   int get _autoPeriod => DateTime.now().day <= 15 ? 1 : 2;
 
@@ -62,7 +65,10 @@ class _FiveSpointsState extends State<FiveSpoints>
       if (_tabs.indexIsChanging) return;
       setState(() {});
       if (_tabs.index == 1) _ensureUsersLoaded();
-      if (_tabs.index == 2) _loadHistory();
+      if (_tabs.index == 2) {
+        if (selectedDept != null) _loadGroups();
+        _loadHistory();
+      }
       if (_tabs.index == 1 && selectedDept != null) _loadGroups();
     });
     _pointsController.addListener(() => setState(() {}));
@@ -225,10 +231,11 @@ class _FiveSpointsState extends State<FiveSpoints>
   Future<void> _loadHistory() async {
     setState(() => _historyLoading = true);
     try {
+      // Year + department; month optional (null = every month in that year).
       final result = await AdminService.getFiveSHistory(
         department: selectedDept,
         year: selectedYear,
-        month: selectedMonth,
+        month: historyMonth,
       );
       if (!mounted) return;
       setState(() {
@@ -243,9 +250,67 @@ class _FiveSpointsState extends State<FiveSpoints>
         _historyLoading = false;
       });
       if (!_isEmptyLoadError(e)) {
-        _toast(e.toString().replaceFirst('Exception: ', ''), isError: true);
+        final msg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+        _toast(msg.isEmpty ? 'Failed to load history' : msg, isError: true);
       }
     }
+  }
+
+  /// History rows grouped by year-month for "All months" view.
+  List<MapEntry<String, List<Map<String, dynamic>>>> get _historyByMonth {
+    final map = <String, List<Map<String, dynamic>>>{};
+    for (final row in history) {
+      final y = row['year'] ?? selectedYear;
+      final m = int.tryParse('${row['month']}') ?? 0;
+      final key = '$y-$m';
+      map.putIfAbsent(key, () => []).add(row);
+    }
+    final entries = map.entries.toList()
+      ..sort((a, b) {
+        final am = int.tryParse(a.key.split('-').last) ?? 0;
+        final bm = int.tryParse(b.key.split('-').last) ?? 0;
+        final ay = int.tryParse(a.key.split('-').first) ?? 0;
+        final by = int.tryParse(b.key.split('-').first) ?? 0;
+        final yc = by.compareTo(ay);
+        if (yc != 0) return yc;
+        return bm.compareTo(am);
+      });
+    return entries;
+  }
+
+  /// Selected-month view: every active group + its points (or null if not scored).
+  List<Map<String, dynamic>> get _selectedMonthGroupPoints {
+    final byGroupId = <int, Map<String, dynamic>>{};
+    for (final row in history) {
+      final gid = int.tryParse('${row['groupId']}');
+      if (gid == null) continue;
+      byGroupId[gid] = row;
+    }
+
+    if (groups.isEmpty) {
+      return history
+          .map(
+            (row) => {
+              'groupId': row['groupId'],
+              'groupName': row['groupName'] ?? 'Group',
+              'points': row['points'],
+              'scored': true,
+            },
+          )
+          .toList();
+    }
+
+    return groups.map((g) {
+      final id = int.tryParse('${g['id']}') ?? 0;
+      final scored = byGroupId[id];
+      return {
+        'groupId': id,
+        'groupName': g['name'] ?? scored?['groupName'] ?? 'Group',
+        'points': scored?['points'],
+        'scored': scored != null,
+        'departmentAverage': scored?['departmentAverage'],
+      };
+    }).toList();
   }
 
   Future<void> _savePoints() async {
@@ -1067,8 +1132,36 @@ class _FiveSpointsState extends State<FiveSpoints>
 
   // ── History page ─────────────────────────────────────────────────────────
 
+  Widget _historyMonthDropdown() {
+    return DropdownButtonFormField<int?>(
+      value: historyMonth,
+      isExpanded: true,
+      style: _dropdownTextStyle,
+      dropdownColor: Colors.white,
+      iconEnabledColor: Colors.black87,
+      decoration: _decoration(label: 'Month'),
+      items: [
+        const DropdownMenuItem<int?>(
+          value: null,
+          child: Text('All months', style: TextStyle(color: Colors.black, fontSize: 13, fontWeight: FontWeight.bold)),
+        ),
+        ...List.generate(12, (i) => i + 1).map(
+          (m) => DropdownMenuItem<int?>(
+            value: m,
+            child: Text(_monthName(m), style: _dropdownTextStyle),
+          ),
+        ),
+      ],
+      onChanged: (v) {
+        setState(() => historyMonth = v);
+        _loadHistory();
+      },
+    );
+  }
+
   Widget _historyPage({required bool wide}) {
     final padH = wide ? 0.0 : 16.0;
+    final grouped = _historyByMonth;
 
     return Column(
       children: [
@@ -1086,6 +1179,11 @@ class _FiveSpointsState extends State<FiveSpoints>
                     color: ink,
                   ),
                 ),
+                const SizedBox(height: 4),
+                Text(
+                  'Pick a month to see each group’s points for that month.',
+                  style: TextStyle(fontSize: 12.5, color: muted),
+                ),
                 const SizedBox(height: 12),
                 if (wide)
                   Row(
@@ -1094,9 +1192,7 @@ class _FiveSpointsState extends State<FiveSpoints>
                         child: _yearDropdown(onChangedExtra: _loadHistory),
                       ),
                       const SizedBox(width: 10),
-                      Expanded(
-                        child: _monthDropdown(onChangedExtra: _loadHistory),
-                      ),
+                      Expanded(child: _historyMonthDropdown()),
                       const SizedBox(width: 10),
                       Expanded(
                         flex: 2,
@@ -1116,9 +1212,7 @@ class _FiveSpointsState extends State<FiveSpoints>
                         child: _yearDropdown(onChangedExtra: _loadHistory),
                       ),
                       const SizedBox(width: 10),
-                      Expanded(
-                        child: _monthDropdown(onChangedExtra: _loadHistory),
-                      ),
+                      Expanded(child: _historyMonthDropdown()),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -1134,164 +1228,247 @@ class _FiveSpointsState extends State<FiveSpoints>
           ),
         ),
         Expanded(
-          child: _historyLoading
+          child: _historyLoading || (_groupsLoading && historyMonth != null)
               ? const Center(child: RotatingFlower())
-              : history.isEmpty
+              : selectedDept == null
                   ? Padding(
                       padding: EdgeInsets.all(padH == 0 ? 0 : 16).add(
                         const EdgeInsets.only(top: 12),
                       ),
-                      child: _hint('No scores for this filter.'),
+                      child: _hint('Select a department to load history.'),
                     )
-                  : wide
-                      ? _historyTable()
-                      : _historyList(padH),
+                  : historyMonth != null
+                      ? _selectedMonthHistoryView(padH)
+                      : history.isEmpty
+                          ? Padding(
+                              padding: EdgeInsets.all(padH == 0 ? 0 : 16).add(
+                                const EdgeInsets.only(top: 12),
+                              ),
+                              child: _hint(
+                                'No 5S scores for $selectedYear · $selectedDept.',
+                              ),
+                            )
+                          : ListView.builder(
+                              padding: EdgeInsets.fromLTRB(padH, 12, padH, 28),
+                              itemCount: grouped.length,
+                              itemBuilder: (context, index) {
+                                final entry = grouped[index];
+                                final parts = entry.key.split('-');
+                                final monthNum =
+                                    int.tryParse(parts.last) ?? 0;
+                                final yearNum = int.tryParse(parts.first) ??
+                                    selectedYear;
+                                final rows = entry.value;
+                                final deptAvg = num.tryParse(
+                                      '${rows.first['departmentAverage']}',
+                                    ) ??
+                                    _avgOfGroupPoints(rows);
+                                return _historyMonthBlock(
+                                  year: yearNum,
+                                  month: monthNum,
+                                  deptAvg: deptAvg,
+                                  rows: rows,
+                                );
+                              },
+                            ),
         ),
       ],
     );
   }
 
-  Widget _historyTable() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 20),
-      child: Container(
-        decoration: BoxDecoration(
-          color: surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: line),
+  Widget _selectedMonthHistoryView(double padH) {
+    final monthRows = _selectedMonthGroupPoints;
+    final scored = monthRows.where((r) => r['scored'] == true).toList();
+    final deptAvg = scored.isEmpty
+        ? null
+        : (num.tryParse('${scored.first['departmentAverage']}') ??
+            _avgOfGroupPoints(
+              scored
+                  .map(
+                    (r) => {
+                      'groupId': r['groupId'],
+                      'points': r['points'],
+                    },
+                  )
+                  .toList(),
+            ));
+
+    if (monthRows.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.all(padH == 0 ? 0 : 16).add(
+          const EdgeInsets.only(top: 12),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              color: canvas,
-              child: Row(
-                children: [
-                  _th('Group', flex: 3),
-                  _th('Department', flex: 3),
-                  _th('Period', flex: 3),
-                  _th('Points', flex: 1, align: TextAlign.right),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: line),
-            Expanded(
-              child: ListView.separated(
-                itemCount: history.length,
-                separatorBuilder: (_, __) => Divider(height: 1, color: line),
-                itemBuilder: (context, index) {
-                  final row = history[index];
-                  final month = int.tryParse('${row['month']}') ?? 0;
-                  final period = int.tryParse('${row['period']}') ?? 0;
-                  final points = num.tryParse('${row['points']}') ?? 0;
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 14,
-                    ),
-                    child: Row(
-                      children: [
-                        _td('${row['groupName'] ?? 'Group'}', flex: 3, bold: true),
-                        _td('${row['department'] ?? ''}', flex: 3),
-                        _td(
-                          '${_monthName(month)} ${row['year']} · P$period',
-                          flex: 3,
-                        ),
-                        Expanded(
-                          flex: 1,
-                          child: Text(
-                            '$points',
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: brand,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
+        child: _hint(
+          'No groups for $selectedDept yet. Create groups first, then add points.',
+        ),
+      );
+    }
+
+    return ListView(
+      padding: EdgeInsets.fromLTRB(padH, 12, padH, 28),
+      children: [
+        _historyMonthBlock(
+          year: selectedYear,
+          month: historyMonth!,
+          deptAvg: deptAvg ?? 0,
+          rows: monthRows
+              .map(
+                (r) => {
+                  'groupName': r['groupName'],
+                  'points': r['scored'] == true ? r['points'] : '—',
                 },
-              ),
-            ),
-          ],
+              )
+              .toList(),
+          emptyScoreLabel: true,
         ),
-      ),
+      ],
     );
   }
 
-  Widget _historyList(double padH) {
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(padH, 12, padH, 28),
-      itemCount: history.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final row = history[index];
-        final month = int.tryParse('${row['month']}') ?? 0;
-        final period = int.tryParse('${row['period']}') ?? 0;
-        final points = num.tryParse('${row['points']}') ?? 0;
-        return Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: line),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: brandSoft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$points',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: brand,
+  num _avgOfGroupPoints(List<Map<String, dynamic>> rows) {
+    if (rows.isEmpty) return 0;
+    final byGroup = <int, List<num>>{};
+    for (final r in rows) {
+      final gid = int.tryParse('${r['groupId']}') ?? r.hashCode;
+      final pts = num.tryParse('${r['points']}') ?? 0;
+      byGroup.putIfAbsent(gid, () => []).add(pts);
+    }
+    final groupAvgs = byGroup.values
+        .map((list) => list.reduce((a, b) => a + b) / list.length)
+        .toList();
+    if (groupAvgs.isEmpty) return 0;
+    return groupAvgs.reduce((a, b) => a + b) / groupAvgs.length;
+  }
+
+  Widget _historyMonthBlock({
+    required int year,
+    required int month,
+    required num deptAvg,
+    required List<Map<String, dynamic>> rows,
+    bool emptyScoreLabel = false,
+  }) {
+    final hasAnyScore = rows.any((r) {
+      final p = r['points'];
+      if (p == null || p == '—') return false;
+      return num.tryParse('$p') != null;
+    });
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${_monthName(month)} $year',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Each group’s 5S points',
+                        style: TextStyle(fontSize: 12, color: muted),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+                if (hasAnyScore)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: brandSoft,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'Dept avg ${deptAvg.toStringAsFixed(deptAvg % 1 == 0 ? 0 : 1)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: brand,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: line),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Group',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: muted,
+                    ),
+                  ),
+                ),
+                Text(
+                  'Points',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ...rows.map((row) {
+            final raw = row['points'];
+            final parsed = num.tryParse('$raw');
+            final label = emptyScoreLabel && (raw == null || raw == '—')
+                ? '—'
+                : '${parsed ?? raw ?? '—'}';
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
                       '${row['groupName'] ?? 'Group'}',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        fontSize: 14,
+                        fontSize: 13.5,
                         color: ink,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${row['department'] ?? ''}',
-                      style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: parsed == null ? muted : brand,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${_monthName(month)} ${row['year']}  ·  Period $period',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: muted,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        );
-      },
+            );
+          }),
+        ],
+      ),
     );
   }
 
