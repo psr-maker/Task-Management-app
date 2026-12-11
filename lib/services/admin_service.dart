@@ -849,12 +849,21 @@ class AdminService {
       try {
         final decoded = jsonDecode(trimmed);
         if (decoded is Map) {
-          final message =
+          var message =
               '${decoded['message'] ?? decoded['Message'] ?? decoded['title'] ?? ''}'
                   .trim();
+          // If message itself is JSON, unwrap once more.
+          if (message.startsWith('{') && message.contains('message')) {
+            try {
+              final inner = jsonDecode(message);
+              if (inner is Map && inner['message'] != null) {
+                message = '${inner['message']}'.trim();
+              }
+            } catch (_) {}
+          }
           final extra = '${decoded['detail'] ?? decoded['error'] ?? ''}'.trim();
           if (message.isNotEmpty && extra.isNotEmpty && extra != message) {
-            detail = '$message ($extra)';
+            detail = '$message — $extra';
           } else if (message.isNotEmpty) {
             detail = message;
           } else if (extra.isNotEmpty) {
