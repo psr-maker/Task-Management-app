@@ -35,9 +35,6 @@ class _FiveSpointsState extends State<FiveSpoints>
   /// History month filter: null = all months; set = that month's group points.
   int? historyMonth = DateTime.now().month;
 
-  /// API still stores a period; auto from calendar day (no UI).
-  int get _autoPeriod => DateTime.now().day <= 15 ? 1 : 2;
-
   List<Map<String, dynamic>> groups = [];
   bool _groupsLoading = false;
   int? selectedGroupId;
@@ -333,7 +330,6 @@ class _FiveSpointsState extends State<FiveSpoints>
       final result = await AdminService.saveFiveSPoints(
         dept: selectedDept!,
         month: selectedMonth,
-        period: _autoPeriod,
         groupId: selectedGroupId!,
         points: points,
         year: selectedYear,

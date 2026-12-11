@@ -951,7 +951,6 @@ class AdminService {
   static Future<Map<String, dynamic>> saveFiveSPoints({
     required String dept,
     required int month,
-    required int period,
     required int groupId,
     required int points,
     int? year,
@@ -962,7 +961,6 @@ class AdminService {
       body: jsonEncode({
         "department": dept,
         "month": month,
-        "period": period,
         "groupId": groupId,
         "year": year ?? DateTime.now().year,
         "points": points,
