@@ -127,10 +127,17 @@ class SuperAdminService {
 
   // get admin details
   static Future<UsersDetails> getAdminDetails(int adminId) async {
-    final response = await http.get(
-      Uri.parse("$baseUrl/Director/usersdetails/$adminId"),
-      headers: {"Content-Type": "application/json"},
-    );
+    final token = await AuthService.getToken();
+    final response = await http
+        .get(
+          Uri.parse("$baseUrl/Director/usersdetails/$adminId"),
+          headers: {
+            "Content-Type": "application/json",
+            if (token != null && token.isNotEmpty)
+              "Authorization": "Bearer $token",
+          },
+        )
+        .timeout(const Duration(seconds: 15));
 
     if (response.statusCode == 200) {
       return UsersDetails.fromJson(jsonDecode(response.body));

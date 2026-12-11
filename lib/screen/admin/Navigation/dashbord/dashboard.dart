@@ -131,6 +131,19 @@ class _AdminState extends State<AdminDashboard> {
   }
 
   @override
+  void didUpdateWidget(covariant AdminDashboard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.department == widget.department &&
+        oldWidget.mngId == widget.mngId) {
+      return;
+    }
+    _fetchReport();
+    loadData();
+    _fetchWarnings();
+    _loadDueSoon();
+  }
+
+  @override
   void dispose() {
     _LiveProfile.unregister(_showMyProfile);
     super.dispose();

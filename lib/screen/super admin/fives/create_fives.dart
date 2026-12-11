@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:staff_work_track/Models/getusers.dart';
+import 'package:staff_work_track/core/responsive/app_layout.dart';
+import 'package:staff_work_track/core/theme/web_theme.dart';
 import 'package:staff_work_track/core/widgets/buttons.dart';
+import 'package:staff_work_track/core/widgets/loading.dart';
 import 'package:staff_work_track/core/widgets/msgsnackbar.dart';
+import 'package:staff_work_track/core/widgets/web_ui.dart';
 import 'package:staff_work_track/services/admin_service.dart';
 import 'package:staff_work_track/services/reports_service.dart';
 import 'package:staff_work_track/services/superadmin_service.dart';
@@ -13,270 +18,1365 @@ class FiveSpoints extends StatefulWidget {
   State<FiveSpoints> createState() => _FiveSpointsState();
 }
 
-class _FiveSpointsState extends State<FiveSpoints> {
+class _FiveSpointsState extends State<FiveSpoints>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+
   List<String> allDepartments = [];
   List<UserModel> allUsers = [];
-  List<UserModel> filteredUsers = [];
-  bool _isLoading = false;
-  String? selectedDept;
-  UserModel? selectedUser;
+  bool _bootLoading = true;
+  bool _usersLoading = false;
+  bool _usersLoaded = false;
 
+  String? selectedDept;
+  int selectedYear = DateTime.now().year;
   int selectedMonth = DateTime.now().month;
-  int selectedWeek = _getCurrentWeek();
+
+  /// API still stores a period; auto from calendar day (no UI).
+  int get _autoPeriod => DateTime.now().day <= 15 ? 1 : 2;
+
+  List<Map<String, dynamic>> groups = [];
+  bool _groupsLoading = false;
+  int? selectedGroupId;
+
+  final _pointsController = TextEditingController();
+  final _groupNameController = TextEditingController();
+  final _deptSearchController = TextEditingController();
+  final Set<int> _pickedMemberIds = {};
+
+  List<Map<String, dynamic>> history = [];
+  bool _historyLoading = false;
+
+  bool _saving = false;
   String? _topMessage;
   bool _isErrorMessage = true;
   bool _showTopMessage = false;
-  final TextEditingController pointsController = TextEditingController();
+
+  static const _nav = ['Score', 'Groups', 'History'];
 
   @override
   void initState() {
     super.initState();
-    loadData();
-  }
-
-  static int _getCurrentWeek() {
-    final day = DateTime.now().day;
-    return ((day - 1) ~/ 7) + 1;
-  }
-
-  Future<void> loadData() async {
-    final depts = await ReportsService.getAllDepartments();
-    final users = await SuperAdminService.getAllUsers();
-
-    setState(() {
-      allDepartments = depts;
-      allUsers = users;
+    _tabs = TabController(length: 3, vsync: this);
+    _tabs.addListener(() {
+      if (_tabs.indexIsChanging) return;
+      setState(() {});
+      if (_tabs.index == 1) _ensureUsersLoaded();
+      if (_tabs.index == 2) _loadHistory();
+      if (_tabs.index == 1 && selectedDept != null) _loadGroups();
     });
+    _pointsController.addListener(() => setState(() {}));
+    _boot();
   }
 
-  void filterUsers(String dept) {
-    final users = allUsers.where((u) => u.department == dept).toList();
-
-    setState(() {
-      selectedDept = dept;
-      filteredUsers = users;
-      selectedUser = null;
-    });
+  @override
+  void dispose() {
+    _tabs.dispose();
+    _pointsController.dispose();
+    _groupNameController.dispose();
+    _deptSearchController.dispose();
+    super.dispose();
   }
 
-  void _savePoints() async {
-    if (selectedDept == null) return;
-
-    final success = await AdminService.saveFiveSPoints(
-      dept: selectedDept!,
-      month: selectedMonth,
-      week: selectedWeek,
-      points: int.tryParse(pointsController.text) ?? 0,
-    );
-
-    if (success) {
-      showTopMessage("Points saved successfully", isError: false);
+  Future<void> _boot() async {
+    try {
+      // Departments only — users load lazily when Groups is opened.
+      final depts = await ReportsService.getAllDepartments();
+      if (!mounted) return;
       setState(() {
-        selectedDept = null;
-        filteredUsers = [];
-
-        selectedMonth = DateTime.now().month;
-        selectedWeek = _getCurrentWeek();
+        allDepartments = depts;
+        _bootLoading = false;
       });
-
-      pointsController.clear();
-    } else {
-      showTopMessage("Failed to save points", isError: true);
+      // Prefetch users in background so Groups opens quickly.
+      _ensureUsersLoaded();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _bootLoading = false);
+      _toast(e.toString().replaceFirst('Exception: ', ''), isError: true);
     }
   }
 
-  void showTopMessage(String message, {bool isError = true}) {
+  Future<void> _ensureUsersLoaded() async {
+    if (_usersLoaded || _usersLoading) return;
+    setState(() => _usersLoading = true);
+    try {
+      final users = await SuperAdminService.getAllUsers();
+      if (!mounted) return;
+      setState(() {
+        allUsers = users
+            .where((u) => u.status.toLowerCase() != 'inactive')
+            .toList();
+        _usersLoaded = true;
+        _usersLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _usersLoading = false);
+      _toast(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    }
+  }
+
+  List<UserModel> get _deptUsers {
+    final dept = selectedDept;
+    if (dept == null) return [];
+    return allUsers
+        .where(
+          (u) =>
+              u.department.trim().toLowerCase() == dept.trim().toLowerCase(),
+        )
+        .toList();
+  }
+
+  List<UserModel> get _ungroupedUsers {
+    final taken = <int>{};
+    for (final g in groups) {
+      final ids = g['memberIds'];
+      if (ids is List) {
+        for (final id in ids) {
+          final parsed = int.tryParse('$id');
+          if (parsed != null) taken.add(parsed);
+        }
+      }
+    }
+    return _deptUsers.where((u) => !taken.contains(u.userId)).toList();
+  }
+
+  String? get _selectedGroupName {
+    for (final g in groups) {
+      if (int.tryParse('${g['id']}') == selectedGroupId) {
+        return '${g['name'] ?? 'Group'}';
+      }
+    }
+    return null;
+  }
+
+  Color get ink => WebTheme.inkOf(context);
+  Color get muted => WebTheme.mutedOf(context);
+  Color get line => WebTheme.lineOf(context);
+  Color get surface => WebTheme.surfaceOf(context);
+  Color get canvas => WebTheme.canvasOf(context);
+  Color get brand => WebTheme.brandOf(context);
+  Color get brandSoft => WebTheme.brandSoftOf(context);
+
+  String get _monthLabel {
+    final short = _monthName(selectedMonth).substring(0, 3);
+    return '$short $selectedYear';
+  }
+
+  String get _scoreLabel {
+    final t = _pointsController.text.trim();
+    if (t.isEmpty) return '—';
+    return t;
+  }
+
+  Future<void> _onDeptChanged(String? dept) async {
+    setState(() {
+      selectedDept = dept;
+      if (dept != null && _deptSearchController.text != dept) {
+        _deptSearchController.text = dept;
+      }
+      if (dept == null) _deptSearchController.clear();
+      selectedGroupId = null;
+      groups = [];
+      _pickedMemberIds.clear();
+      _groupNameController.clear();
+    });
+    if (dept != null) await _loadGroups();
+  }
+
+  bool _isEmptyLoadError(Object e) {
+    final msg = e.toString().toLowerCase();
+    return msg.contains('failed to load') ||
+        msg.contains('not found') ||
+        msg.contains('404') ||
+        msg.contains('no groups') ||
+        msg.contains('no history') ||
+        msg.contains('empty');
+  }
+
+  Future<void> _loadGroups() async {
+    final dept = selectedDept;
+    if (dept == null) return;
+    setState(() => _groupsLoading = true);
+    try {
+      final result = await AdminService.getFiveSGroups(dept);
+      if (!mounted) return;
+      setState(() {
+        groups = result;
+        if (selectedGroupId != null &&
+            !groups.any((g) => g['id'] == selectedGroupId)) {
+          selectedGroupId = null;
+        }
+        _groupsLoading = false;
+      });
+      // Empty list is normal — do not show error snackbar.
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        groups = [];
+        _groupsLoading = false;
+      });
+      if (!_isEmptyLoadError(e)) {
+        _toast(e.toString().replaceFirst('Exception: ', ''), isError: true);
+      }
+    }
+  }
+
+  Future<void> _loadHistory() async {
+    setState(() => _historyLoading = true);
+    try {
+      final result = await AdminService.getFiveSHistory(
+        department: selectedDept,
+        year: selectedYear,
+        month: selectedMonth,
+      );
+      if (!mounted) return;
+      setState(() {
+        history = result;
+        _historyLoading = false;
+      });
+      // Empty list is normal — do not show error snackbar.
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        history = [];
+        _historyLoading = false;
+      });
+      if (!_isEmptyLoadError(e)) {
+        _toast(e.toString().replaceFirst('Exception: ', ''), isError: true);
+      }
+    }
+  }
+
+  Future<void> _savePoints() async {
+    if (selectedDept == null) {
+      _toast('Select a department', isError: true);
+      return;
+    }
+    if (selectedGroupId == null) {
+      _toast('Select a group', isError: true);
+      return;
+    }
+    final points = int.tryParse(_pointsController.text.trim());
+    if (points == null || points < 0 || points > 100) {
+      _toast('Enter points between 0 and 100', isError: true);
+      return;
+    }
+
+    setState(() => _saving = true);
+    final ok = await AdminService.saveFiveSPoints(
+      dept: selectedDept!,
+      month: selectedMonth,
+      period: _autoPeriod,
+      groupId: selectedGroupId!,
+      points: points,
+      year: selectedYear,
+    );
+    if (!mounted) return;
+    setState(() => _saving = false);
+
+    if (ok) {
+      _toast('5S points saved', isError: false);
+      _pointsController.clear();
+      if (_tabs.index == 2) _loadHistory();
+    } else {
+      _toast('Failed to save 5S points', isError: true);
+    }
+  }
+
+  Future<void> _createGroup() async {
+    if (selectedDept == null) {
+      _toast('Select a department first', isError: true);
+      return;
+    }
+    await _ensureUsersLoaded();
+    final name = _groupNameController.text.trim();
+    if (name.isEmpty) {
+      _toast('Enter a group name', isError: true);
+      return;
+    }
+    if (_pickedMemberIds.isEmpty) {
+      _toast('Select at least one staff member', isError: true);
+      return;
+    }
+
+    setState(() => _saving = true);
+    try {
+      await AdminService.createFiveSGroup(
+        department: selectedDept!,
+        name: name,
+        memberIds: _pickedMemberIds.toList(),
+      );
+      if (!mounted) return;
+      _groupNameController.clear();
+      _pickedMemberIds.clear();
+      _toast('Group created', isError: false);
+      await _loadGroups();
+    } catch (e) {
+      _toast(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _removeGroup(int id) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: surface,
+        title: Text('Remove group?', style: TextStyle(color: ink)),
+        content: Text(
+          'This group will be deactivated. Past 5S history stays available.',
+          style: TextStyle(color: muted),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
+    setState(() => _saving = true);
+    try {
+      await AdminService.deactivateFiveSGroup(id);
+      if (!mounted) return;
+      if (selectedGroupId == id) selectedGroupId = null;
+      _toast('Group removed', isError: false);
+      await _loadGroups();
+    } catch (e) {
+      _toast(e.toString().replaceFirst('Exception: ', ''), isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _toast(String message, {required bool isError}) {
     setState(() {
       _topMessage = message;
       _isErrorMessage = isError;
       _showTopMessage = true;
     });
-
     Future.delayed(const Duration(seconds: 3), () {
       if (!mounted) return;
-      setState(() {
-        _showTopMessage = false;
-      });
+      setState(() => _showTopMessage = false);
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final web = WebPushedChrome.isWeb(context);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("5S Points"),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios),
-          onPressed: () => Navigator.pop(context),
-        ),
+      backgroundColor: web ? WebPushedChrome.background(context) : canvas,
+      appBar: web
+          ? null
+          : AppBar(
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              backgroundColor: surface,
+              foregroundColor: ink,
+              surfaceTintColor: Colors.transparent,
+              title: Text(
+                '5S Auditor',
+                style: TextStyle(
+                  color: ink,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 17,
+                ),
+              ),
+              leading: IconButton(
+                onPressed: () {
+                  if (Navigator.canPop(context)) Navigator.pop(context);
+                },
+                icon: Icon(Icons.arrow_back_ios_new, size: 18, color: ink),
+              ),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Container(height: 1, color: line),
+              ),
+            ),
+      body: Stack(
+        children: [
+          _bootLoading
+              ? const Center(child: RotatingFlower())
+              : web
+                  ? _webShell()
+                  : _mobileShell(),
+          if (_topMessage != null)
+            AnimatedPositioned(
+              top: _showTopMessage
+                  ? MediaQuery.paddingOf(context).top + 8
+                  : -120,
+              left: 16,
+              right: 16,
+              duration: const Duration(milliseconds: 260),
+              child: Msgsnackbar(
+                context,
+                message: _topMessage!,
+                isError: _isErrorMessage,
+              ),
+            ),
+        ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(15),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.vertical,
-          child: Stack(
+    );
+  }
+
+  // ── Shells ───────────────────────────────────────────────────────────────
+
+  Widget _webShell() {
+    return Padding(
+      padding: AppLayout.pagePadding(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _pageHeader(showTabsInline: true),
+          const SizedBox(height: 20),
+          Expanded(
+            child: TabBarView(
+              controller: _tabs,
+              children: [
+                _scorePage(wide: true),
+                _groupsPage(wide: true),
+                _historyPage(wide: true),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _mobileShell() {
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          child: Column(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Weekly 5S Entry",
-                    style: Theme.of(context).textTheme.displaySmall,
+              _pageHeader(showTabsInline: false),
+              const SizedBox(height: 12),
+              _segmentTabs(),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: TabBarView(
+            controller: _tabs,
+            children: [
+              _scorePage(wide: false),
+              _groupsPage(wide: false),
+              _historyPage(wide: false),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _pageHeader({required bool showTabsInline}) {
+    final titleBlock = Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: brand,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Text(
+            '5S',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '5S Auditor',
+                style: TextStyle(
+                  fontSize: showTabsInline ? 22 : 18,
+                  fontWeight: FontWeight.w800,
+                  color: ink,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Score department groups by month',
+                style: TextStyle(fontSize: 13, color: muted),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (!showTabsInline) return titleBlock;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: titleBlock),
+        const SizedBox(width: 16),
+        _segmentTabs(),
+      ],
+    );
+  }
+
+  Widget _segmentTabs() {
+    return Container(
+      height: 40,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: line),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: List.generate(_nav.length, (i) {
+          final selected = _tabs.index == i;
+          return Padding(
+            padding: EdgeInsets.only(right: i == _nav.length - 1 ? 0 : 2),
+            child: Material(
+              color: selected ? brand : Colors.transparent,
+              borderRadius: BorderRadius.circular(8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => _tabs.animateTo(i),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "Fill details to record staff 5S performance...⭐",
-                    style: Theme.of(context).textTheme.labelSmall,
+                  child: Text(
+                    _nav[i],
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? Colors.white : muted,
+                    ),
                   ),
-                  const SizedBox(height: 25),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
 
-                  _label("Department"),
-                  const SizedBox(height: 10),
-                  DropdownButtonFormField<String>(
-                    value: selectedDept,
-                    dropdownColor: isDark
-                        ? Theme.of(context).colorScheme.background
-                        : Theme.of(context).colorScheme.onPrimary,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    items: allDepartments.map((d) {
-                      return DropdownMenuItem(
-                        value: d,
-                        child: Text(
-                          d,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (val) => filterUsers(val!),
-                    decoration: _inputDecoration(),
+  // ── Score page (matches mock) ────────────────────────────────────────────
+
+  Widget _scorePage({required bool wide}) {
+    final form = _scoreFormCard();
+    final summary = _summaryCard();
+
+    if (wide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: 7, child: form),
+          const SizedBox(width: 16),
+          SizedBox(width: 280, child: summary),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+      children: [
+        form,
+        const SizedBox(height: 12),
+        summary,
+      ],
+    );
+  }
+
+  Widget _scoreFormCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
+        children: [
+          Text(
+            'Record a score',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: ink,
+              letterSpacing: -0.2,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Choose the month, department and group, then enter points from 0 to 100.',
+            style: TextStyle(fontSize: 13, color: muted, height: 1.4),
+          ),
+          const SizedBox(height: 22),
+          _stepLabel('1', 'MONTH'),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(child: _yearDropdown()),
+              const SizedBox(width: 12),
+              Expanded(child: _monthDropdown()),
+            ],
+          ),
+          const SizedBox(height: 22),
+          Row(
+            children: [
+              Expanded(child: _stepLabel('2', 'DEPARTMENT & GROUP')),
+              if (selectedDept != null)
+                TextButton(
+                  onPressed: () => _tabs.animateTo(1),
+                  style: TextButton.styleFrom(
+                    foregroundColor: brand,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
                   ),
+                  child: const Text('Manage groups'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          _deptDropdown(),
+          const SizedBox(height: 12),
+          if (selectedDept == null)
+            _hint('Select a department to load groups.')
+          else if (_groupsLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: RotatingFlower()),
+            )
+          else if (groups.isEmpty)
+            _hint(
+              'No groups yet for this department.',
+              action: 'Create group',
+              onAction: () => _tabs.animateTo(1),
+            )
+          else
+            ...groups.map(_groupChoice),
+          const SizedBox(height: 22),
+          _stepLabel('3', 'POINTS'),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _pointsController,
+            enabled: selectedGroupId != null,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: ink,
+            ),
+            decoration: _decoration(
+              hint: selectedGroupId == null
+                  ? 'Select a group first'
+                  : 'Enter score 0–100',
+            ).copyWith(
+              suffixText: '/ 100',
+              suffixStyle: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: muted,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                  // const SizedBox(height: 15),
+  Widget _summaryCard() {
+    final canSave = selectedDept != null &&
+        selectedGroupId != null &&
+        _pointsController.text.trim().isNotEmpty;
 
-                  // _label("Staff"),
-                  // const SizedBox(height: 10),
-                  // DropdownButtonFormField<UserModel>(
-                  //   value: selectedUser,
-                  //   dropdownColor: isDark
-                  //       ? Theme.of(context).colorScheme.background
-                  //       : Theme.of(context).colorScheme.onPrimary,
-                  //   style: Theme.of(context).textTheme.headlineSmall,
-                  //   items: filteredUsers.map((u) {
-                  //     return DropdownMenuItem(
-                  //       value: u,
-                  //       child: Text(
-                  //         u.name,
-                  //         style: Theme.of(context).textTheme.headlineSmall,
-                  //       ),
-                  //     );
-                  //   }).toList(),
-                  //   onChanged: (val) => setState(() => selectedUser = val),
-                  //   decoration: _inputDecoration(),
-                  // ),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Summary',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 16),
+          _summaryRow('Month', _monthLabel),
+          _summaryRow('Department', selectedDept ?? '—'),
+          _summaryRow('Group', _selectedGroupName ?? '—'),
+          _summaryRow('Score', _scoreLabel),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: AppButton(
+              text: 'Save score',
+              isLoading: _saving,
+              color: brand,
+              txtcolor: Colors.white,
+              onPressed: (!canSave || _saving) ? null : _savePoints,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Center(
+            child: Text(
+              canSave
+                  ? 'Ready to save'
+                  : 'Complete steps 1–3 to save',
+              style: TextStyle(fontSize: 12, color: muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                  const SizedBox(height: 15),
+  Widget _summaryRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13, color: muted),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _label("Month"),
-                            const SizedBox(height: 10),
-                            DropdownButtonFormField<int>(
-                              value: selectedMonth,
-                              style: Theme.of(context).textTheme.headlineSmall,
-                              items: List.generate(12, (i) => i + 1)
-                                  .map(
-                                    (m) => DropdownMenuItem(
-                                      value: m,
-                                      child: Text(
-                                        _monthName(m),
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.headlineSmall,
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (val) =>
-                                  setState(() => selectedMonth = val!),
-                              decoration: _inputDecoration(),
-                            ),
-                          ],
+  Widget _stepLabel(String num, String title) {
+    return Row(
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: brandSoft,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            num,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              color: brand,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: muted,
+            letterSpacing: 0.6,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Groups page ──────────────────────────────────────────────────────────
+
+  Widget _groupsPage({required bool wide}) {
+    final available = _ungroupedUsers;
+    final pad = wide
+        ? EdgeInsets.zero
+        : const EdgeInsets.fromLTRB(16, 0, 16, 28);
+
+    final create = _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Create group',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _usersLoading
+                ? 'Loading staff…'
+                : '${available.length} staff available',
+            style: TextStyle(fontSize: 12.5, color: muted),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _groupNameController,
+            decoration: _decoration(hint: 'Enter location or group name'),
+          ),
+          const SizedBox(height: 12),
+          if (_usersLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(child: RotatingFlower()),
+            )
+          else if (!_usersLoaded)
+            _hint('Staff list will load when you open Groups.')
+          else if (available.isEmpty)
+            _hint('All staff in this department are already grouped.')
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: available.map((user) {
+                final checked = _pickedMemberIds.contains(user.userId);
+                return FilterChip(
+                  selected: checked,
+                  label: Text(user.name),
+                  showCheckmark: false,
+                  selectedColor: brandSoft,
+                  labelStyle: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: checked ? brand : ink,
+                  ),
+                  side: BorderSide(color: checked ? brand : line),
+                  backgroundColor: canvas,
+                  onSelected: (v) {
+                    setState(() {
+                      if (v) {
+                        _pickedMemberIds.add(user.userId);
+                      } else {
+                        _pickedMemberIds.remove(user.userId);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          if (_pickedMemberIds.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              '${_pickedMemberIds.length} selected',
+              style: TextStyle(fontSize: 12, color: muted),
+            ),
+          ],
+          const SizedBox(height: 14),
+          SizedBox(
+            width: wide ? 200 : double.infinity,
+            height: 44,
+            child: AppButton(
+              text: 'Create group',
+              isLoading: _saving,
+              color: brand,
+              txtcolor: Colors.white,
+              onPressed: _saving || _usersLoading ? null : _createGroup,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final list = _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Active groups',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: ink,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            groups.isEmpty ? 'None yet' : '${groups.length} total',
+            style: TextStyle(fontSize: 12.5, color: muted),
+          ),
+          const SizedBox(height: 14),
+          if (_groupsLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: RotatingFlower()),
+            )
+          else if (groups.isEmpty)
+            _hint('Create the first group for this department.')
+          else
+            ...groups.map((g) {
+              final id = int.tryParse('${g['id']}') ?? 0;
+              final names = _memberNames(g);
+              return Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: line),
+                  color: canvas,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: brandSoft,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${g['memberCount'] ?? names.length}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: brand,
+                          fontSize: 13,
                         ),
                       ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _label("Week"),
-                            const SizedBox(height: 10),
-                            DropdownButtonFormField<int>(
-                              value: selectedWeek,
-                              style: Theme.of(context).textTheme.headlineSmall,
-                              items: List.generate(5, (i) => i + 1)
-                                  .map(
-                                    (w) => DropdownMenuItem(
-                                      value: w,
-                                      child: Text(
-                                        "Week $w",
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.headlineSmall,
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (val) =>
-                                  setState(() => selectedWeek = val!),
-                              decoration: _inputDecoration(),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${g['name'] ?? 'Group'}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: ink,
                             ),
-                          ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            names.isEmpty
+                                ? 'No members listed'
+                                : names.join(', '),
+                            style: TextStyle(fontSize: 12, color: muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Remove',
+                      onPressed:
+                          id <= 0 || _saving ? null : () => _removeGroup(id),
+                      icon: Icon(Icons.delete_outline_rounded, color: muted),
+                    ),
+                  ],
+                ),
+              );
+            }),
+        ],
+      ),
+    );
+
+    return ListView(
+      padding: pad.add(const EdgeInsets.only(bottom: 28)),
+      children: [
+        _card(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Department',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _deptDropdown(),
+            ],
+          ),
+        ),
+        if (selectedDept != null) ...[
+          const SizedBox(height: 12),
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: create),
+                const SizedBox(width: 16),
+                Expanded(child: list),
+              ],
+            )
+          else ...[
+            create,
+            const SizedBox(height: 12),
+            list,
+          ],
+        ],
+      ],
+    );
+  }
+
+  // ── History page ─────────────────────────────────────────────────────────
+
+  Widget _historyPage({required bool wide}) {
+    final padH = wide ? 0.0 : 16.0;
+
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(padH, 0, padH, 0),
+          child: _card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Filters',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: ink,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (wide)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _yearDropdown(onChangedExtra: _loadHistory),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _monthDropdown(onChangedExtra: _loadHistory),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: _deptDropdown(
+                          onChangedExtra: () {
+                            _loadGroups();
+                            _loadHistory();
+                          },
                         ),
                       ),
                     ],
+                  )
+                else ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _yearDropdown(onChangedExtra: _loadHistory),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _monthDropdown(onChangedExtra: _loadHistory),
+                      ),
+                    ],
                   ),
-
-                  const SizedBox(height: 15),
-
-                  _label("5S Points"),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: pointsController,
-                    keyboardType: TextInputType.number,
-                    decoration: _inputDecoration(hint: "Enter points"),
-                  ),
-
-                  const SizedBox(height: 30),
-                  Center(
-                    child: AppButton(
-                      text: "Save",
-                      isLoading: _isLoading,
-                      onPressed: _savePoints,
-                      color: Theme.of(context).colorScheme.secondary,
-                      txtcolor: Theme.of(context).colorScheme.onPrimary,
-                    ),
+                  _deptDropdown(
+                    onChangedExtra: () {
+                      _loadGroups();
+                      _loadHistory();
+                    },
                   ),
                 ],
-              ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: _historyLoading
+              ? const Center(child: RotatingFlower())
+              : history.isEmpty
+                  ? Padding(
+                      padding: EdgeInsets.all(padH == 0 ? 0 : 16).add(
+                        const EdgeInsets.only(top: 12),
+                      ),
+                      child: _hint('No scores for this filter.'),
+                    )
+                  : wide
+                      ? _historyTable()
+                      : _historyList(padH),
+        ),
+      ],
+    );
+  }
 
-              if (_topMessage != null)
-                AnimatedPositioned(
-                  top: _showTopMessage ? 20 : -120,
-                  left: 16,
-                  right: 16,
-                  duration: const Duration(milliseconds: 300),
-                  child: Msgsnackbar(
-                    context,
-                    message: _topMessage!,
-                    isError: _isErrorMessage,
+  Widget _historyTable() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 20),
+      child: Container(
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              color: canvas,
+              child: Row(
+                children: [
+                  _th('Group', flex: 3),
+                  _th('Department', flex: 3),
+                  _th('Period', flex: 3),
+                  _th('Points', flex: 1, align: TextAlign.right),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: line),
+            Expanded(
+              child: ListView.separated(
+                itemCount: history.length,
+                separatorBuilder: (_, __) => Divider(height: 1, color: line),
+                itemBuilder: (context, index) {
+                  final row = history[index];
+                  final month = int.tryParse('${row['month']}') ?? 0;
+                  final period = int.tryParse('${row['period']}') ?? 0;
+                  final points = num.tryParse('${row['points']}') ?? 0;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Row(
+                      children: [
+                        _td('${row['groupName'] ?? 'Group'}', flex: 3, bold: true),
+                        _td('${row['department'] ?? ''}', flex: 3),
+                        _td(
+                          '${_monthName(month)} ${row['year']} · P$period',
+                          flex: 3,
+                        ),
+                        Expanded(
+                          flex: 1,
+                          child: Text(
+                            '$points',
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: brand,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _historyList(double padH) {
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(padH, 12, padH, 28),
+      itemCount: history.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 8),
+      itemBuilder: (context, index) {
+        final row = history[index];
+        final month = int.tryParse('${row['month']}') ?? 0;
+        final period = int.tryParse('${row['period']}') ?? 0;
+        final points = num.tryParse('${row['points']}') ?? 0;
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: line),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: brandSoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$points',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: brand,
                   ),
                 ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${row['groupName'] ?? 'Group'}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: ink,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${row['department'] ?? ''}',
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${_monthName(month)} ${row['year']}  ·  Period $period',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: muted,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _th(String text, {required int flex, TextAlign align = TextAlign.left}) {
+    return Expanded(
+      flex: flex,
+      child: Text(
+        text,
+        textAlign: align,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: muted,
+          letterSpacing: 0.2,
+        ),
+      ),
+    );
+  }
+
+  Widget _td(String text, {required int flex, bool bold = false}) {
+    return Expanded(
+      flex: flex,
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 13.5,
+          fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+          color: ink,
+        ),
+      ),
+    );
+  }
+
+  // ── Shared ───────────────────────────────────────────────────────────────
+
+  Widget _card({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _groupChoice(Map<String, dynamic> g) {
+    final id = int.tryParse('${g['id']}');
+    final selected = id != null && id == selectedGroupId;
+    final names = _memberNames(g);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: id == null ? null : () => setState(() => selectedGroupId = id),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? brand : line,
+              width: selected ? 1.4 : 1,
+            ),
+            color: selected ? brandSoft : canvas,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                selected ? Icons.radio_button_checked : Icons.radio_button_off,
+                size: 18,
+                color: selected ? brand : muted,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${g['name'] ?? 'Group'}',
+                      style: TextStyle(fontWeight: FontWeight.w700, color: ink),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      names.isEmpty
+                          ? '${g['memberCount'] ?? 0} members'
+                          : names.join(', '),
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -284,34 +1384,243 @@ class _FiveSpointsState extends State<FiveSpoints> {
     );
   }
 
-  Widget _label(String text) {
-    return Text(text, style: Theme.of(context).textTheme.headlineLarge);
+  Widget _hint(String text, {String? action, VoidCallback? onAction}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 14),
+      decoration: BoxDecoration(
+        color: canvas,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: line),
+      ),
+      child: Column(
+        children: [
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: muted, height: 1.35, fontSize: 13),
+          ),
+          if (action != null && onAction != null) ...[
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(foregroundColor: brand),
+              child: Text(action),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
-  InputDecoration _inputDecoration({String? hint}) {
+  List<String> _memberNames(Map<String, dynamic> g) {
+    final members = g['members'];
+    final names = <String>[];
+    if (members is List) {
+      for (final m in members) {
+        if (m is Map && m['name'] != null) names.add('${m['name']}');
+      }
+    }
+    return names;
+  }
+
+  TextStyle get _dropdownTextStyle => const TextStyle(
+        color: Colors.black,
+        fontSize: 13,
+        fontWeight: FontWeight.bold,
+      );
+
+  Widget _yearDropdown({VoidCallback? onChangedExtra}) {
+    final years = List.generate(5, (i) => DateTime.now().year - i);
+    return DropdownButtonFormField<int>(
+      value: selectedYear,
+      isExpanded: true,
+      style: _dropdownTextStyle,
+      dropdownColor: Colors.white,
+      iconEnabledColor: Colors.black87,
+      decoration: _decoration(label: 'Year'),
+      items: years
+          .map(
+            (y) => DropdownMenuItem(
+              value: y,
+              child: Text('$y', style: _dropdownTextStyle),
+            ),
+          )
+          .toList(),
+      onChanged: (v) {
+        if (v == null) return;
+        setState(() => selectedYear = v);
+        onChangedExtra?.call();
+      },
+    );
+  }
+
+  Widget _monthDropdown({VoidCallback? onChangedExtra}) {
+    return DropdownButtonFormField<int>(
+      value: selectedMonth,
+      isExpanded: true,
+      style: _dropdownTextStyle,
+      dropdownColor: Colors.white,
+      iconEnabledColor: Colors.black87,
+      decoration: _decoration(label: 'Month'),
+      items: List.generate(12, (i) => i + 1)
+          .map(
+            (m) => DropdownMenuItem(
+              value: m,
+              child: Text(_monthName(m), style: _dropdownTextStyle),
+            ),
+          )
+          .toList(),
+      onChanged: (v) {
+        if (v == null) return;
+        setState(() => selectedMonth = v);
+        onChangedExtra?.call();
+      },
+    );
+  }
+
+  Widget _deptDropdown({VoidCallback? onChangedExtra}) {
+    return Autocomplete<String>(
+      key: ValueKey('dept-${selectedDept ?? 'none'}'),
+      initialValue: TextEditingValue(text: selectedDept ?? ''),
+      optionsBuilder: (textEditingValue) {
+        final q = textEditingValue.text.trim().toLowerCase();
+        if (q.isEmpty) return allDepartments;
+        return allDepartments.where((d) => d.toLowerCase().contains(q));
+      },
+      displayStringForOption: (o) => o,
+      onSelected: (val) async {
+        _deptSearchController.text = val;
+        await _onDeptChanged(val);
+        onChangedExtra?.call();
+      },
+      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+        return TextField(
+          controller: controller,
+          focusNode: focusNode,
+          style: _dropdownTextStyle,
+          decoration: _decoration(
+            label: 'Department',
+            hint: 'Search department…',
+          ).copyWith(
+            prefixIcon: Icon(Icons.search, size: 18, color: muted),
+            suffixIcon: controller.text.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Clear',
+                    icon: Icon(Icons.close, size: 16, color: muted),
+                    onPressed: () async {
+                      controller.clear();
+                      await _onDeptChanged(null);
+                      onChangedExtra?.call();
+                    },
+                  )
+                : Icon(Icons.arrow_drop_down, color: muted),
+          ),
+          onChanged: (val) {
+            if (selectedDept != null &&
+                val.trim().toLowerCase() != selectedDept!.toLowerCase()) {
+              setState(() {
+                selectedDept = null;
+                selectedGroupId = null;
+                groups = [];
+              });
+            }
+          },
+          onSubmitted: (val) async {
+            final q = val.trim().toLowerCase();
+            if (q.isEmpty) return;
+            String? match;
+            for (final d in allDepartments) {
+              if (d.toLowerCase() == q) {
+                match = d;
+                break;
+              }
+            }
+            match ??= allDepartments.cast<String?>().firstWhere(
+                  (d) => d!.toLowerCase().contains(q),
+                  orElse: () => null,
+                );
+            if (match != null) {
+              controller.text = match;
+              await _onDeptChanged(match);
+              onChangedExtra?.call();
+            }
+          },
+        );
+      },
+      optionsViewBuilder: (context, onSelected, options) {
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 4,
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240, maxWidth: 420),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, index) {
+                  final option = options.elementAt(index);
+                  return ListTile(
+                    dense: true,
+                    title: Text(option, style: _dropdownTextStyle),
+                    onTap: () => onSelected(option),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  InputDecoration _decoration({String? hint, String? label}) {
     return InputDecoration(
+      labelText: label,
       hintText: hint,
-      hintStyle: Theme.of(context).textTheme.headlineSmall,
+      labelStyle: TextStyle(color: muted, fontSize: 13),
+      hintStyle: TextStyle(color: muted.withValues(alpha: 0.8)),
+      filled: true,
+      fillColor: surface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: line),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: brand, width: 1.2),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: line),
+      ),
     );
   }
 
   String _monthName(int m) {
     const months = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
     ];
+    if (m < 1 || m > 12) return '$m';
     return months[m - 1];
   }
 }

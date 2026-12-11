@@ -43,11 +43,19 @@ class _DivisionHeadState extends State<DivisionHead> {
       final userRole =
           decodedToken['role'] ?? decodedToken['Role'] ?? "";
 
-      String dept = JwtHelper.getDepartment(token) ?? "";
-      try {
-        final details = await SuperAdminService.getAdminDetails(id);
-        dept = details.department;
-      } catch (_) {}
+      var dept = (JwtHelper.getDepartment(token) ?? '').trim();
+      if (dept.isEmpty) {
+        try {
+          final details = await SuperAdminService.getAdminDetails(id);
+          dept = details.department.trim();
+        } catch (_) {}
+      } else {
+        SuperAdminService.getAdminDetails(id).then((details) {
+          final next = details.department.trim();
+          if (!mounted || next.isEmpty || next == department) return;
+          setState(() => department = next);
+        }).catchError((_) {});
+      }
 
       if (!mounted) return;
       setState(() {

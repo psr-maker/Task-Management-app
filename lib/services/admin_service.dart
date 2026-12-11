@@ -802,21 +802,134 @@ class AdminService {
     }
   }
 
+  static Future<Map<String, String>> _authHeaders() async {
+    final token = await AuthService.getToken();
+    return {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
+    };
+  }
+
+  static Future<List<Map<String, dynamic>>> getFiveSGroups(String department) async {
+    final encoded = Uri.encodeComponent(department);
+    final response = await http.get(
+      Uri.parse("$baseUrl/Manager/fives-groups?department=$encoded"),
+      headers: await _authHeaders(),
+    );
+    // Empty / not found is a valid state — return [] (no error toast).
+    if (response.statusCode == 404 ||
+        response.statusCode == 204 ||
+        (response.statusCode == 200 && response.body.trim().isEmpty)) {
+      return [];
+    }
+    if (response.statusCode == 403) {
+      throw Exception(_fiveSForbiddenMessage(response.body));
+    }
+    if (response.statusCode != 200) {
+      throw Exception(response.body.isEmpty ? "Failed to load groups" : response.body);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded == null) return [];
+    if (decoded is! List) return [];
+    return [
+      for (final item in decoded)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+  }
+
+  static String _fiveSForbiddenMessage(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['message'] != null) {
+        return '${decoded['message']}';
+      }
+    } catch (_) {}
+    return 'Only Auditor can manage 5S points.';
+  }
+
+  static Future<void> createFiveSGroup({
+    required String department,
+    required String name,
+    required List<int> memberIds,
+  }) async {
+    final response = await http.post(
+      Uri.parse("$baseUrl/Manager/fives-groups"),
+      headers: await _authHeaders(),
+      body: jsonEncode({
+        "department": department,
+        "name": name,
+        "memberIds": memberIds,
+      }),
+    );
+    if (response.statusCode == 403) {
+      throw Exception(_fiveSForbiddenMessage(response.body));
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(response.body.isEmpty ? "Failed to create group" : response.body);
+    }
+  }
+
+  static Future<void> deactivateFiveSGroup(int id) async {
+    final response = await http.delete(
+      Uri.parse("$baseUrl/Manager/fives-groups/$id"),
+      headers: await _authHeaders(),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(response.body.isEmpty ? "Failed to remove group" : response.body);
+    }
+  }
+
+  static Future<List<Map<String, dynamic>>> getFiveSHistory({
+    String? department,
+    int? year,
+    int? month,
+  }) async {
+    final params = <String, String>{};
+    if (department != null && department.trim().isNotEmpty) {
+      params["department"] = department.trim();
+    }
+    if (year != null) params["year"] = "$year";
+    if (month != null) params["month"] = "$month";
+    final uri = Uri.parse("$baseUrl/Manager/fives-history")
+        .replace(queryParameters: params.isEmpty ? null : params);
+    final response = await http.get(uri, headers: await _authHeaders());
+    // Empty / not found is a valid state — return [] (no error toast).
+    if (response.statusCode == 404 ||
+        response.statusCode == 204 ||
+        (response.statusCode == 200 && response.body.trim().isEmpty)) {
+      return [];
+    }
+    if (response.statusCode != 200) {
+      throw Exception(response.body.isEmpty ? "Failed to load history" : response.body);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded == null) return [];
+    if (decoded is! List) return [];
+    return [
+      for (final item in decoded)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+  }
+
   static Future<bool> saveFiveSPoints({
     required String dept,
     required int month,
-    required int week,
+    required int period,
+    required int groupId,
     required int points,
+    int? year,
   }) async {
     try {
       final response = await http.post(
         Uri.parse("$baseUrl/Manager/fiveSpoints"),
-        headers: {"Content-Type": "application/json"},
+        headers: await _authHeaders(),
         body: jsonEncode({
           "department": dept,
           "month": month,
-          "week": week,
-          "year": DateTime.now().year,
+          "period": period,
+          "groupId": groupId,
+          "year": year ?? DateTime.now().year,
           "points": points,
         }),
       );
