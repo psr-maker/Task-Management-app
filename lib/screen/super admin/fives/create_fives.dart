@@ -313,7 +313,9 @@ class _FiveSpointsState extends State<FiveSpoints>
       _toast('Group created', isError: false);
       await _loadGroups();
     } catch (e) {
-      _toast(e.toString().replaceFirst('Exception: ', ''), isError: true);
+      // Show exact API error, e.g. "[403] Only Auditor can manage 5S points."
+      final msg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+      _toast(msg.isEmpty ? 'Failed to create group' : msg, isError: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -363,7 +365,8 @@ class _FiveSpointsState extends State<FiveSpoints>
       _isErrorMessage = isError;
       _showTopMessage = true;
     });
-    Future.delayed(const Duration(seconds: 3), () {
+    // Keep error messages visible longer so the exact API text can be read.
+    Future.delayed(Duration(seconds: isError ? 6 : 3), () {
       if (!mounted) return;
       setState(() => _showTopMessage = false);
     });

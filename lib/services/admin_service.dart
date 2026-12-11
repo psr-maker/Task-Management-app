@@ -823,11 +823,14 @@ class AdminService {
         (response.statusCode == 200 && response.body.trim().isEmpty)) {
       return [];
     }
-    if (response.statusCode == 403) {
-      throw Exception(_fiveSForbiddenMessage(response.body));
-    }
     if (response.statusCode != 200) {
-      throw Exception(response.body.isEmpty ? "Failed to load groups" : response.body);
+      throw Exception(
+        _fiveSApiError(
+          response.statusCode,
+          response.body,
+          'Failed to load groups',
+        ),
+      );
     }
     final decoded = jsonDecode(response.body);
     if (decoded == null) return [];
@@ -838,14 +841,30 @@ class AdminService {
     ];
   }
 
-  static String _fiveSForbiddenMessage(String body) {
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map && decoded['message'] != null) {
-        return '${decoded['message']}';
+  /// Pulls the exact API error text for snackbars (message + status).
+  static String _fiveSApiError(int statusCode, String body, String fallback) {
+    String detail = '';
+    final trimmed = body.trim();
+    if (trimmed.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(trimmed);
+        if (decoded is Map) {
+          detail = '${decoded['message'] ?? decoded['Message'] ?? decoded['title'] ?? ''}'
+              .trim();
+          if (detail.isEmpty) {
+            detail = trimmed;
+          }
+        } else if (decoded is String) {
+          detail = decoded;
+        } else {
+          detail = trimmed;
+        }
+      } catch (_) {
+        detail = trimmed;
       }
-    } catch (_) {}
-    return 'Only Auditor can manage 5S points.';
+    }
+    if (detail.isEmpty) detail = fallback;
+    return '[$statusCode] $detail';
   }
 
   static Future<void> createFiveSGroup({
@@ -862,11 +881,14 @@ class AdminService {
         "memberIds": memberIds,
       }),
     );
-    if (response.statusCode == 403) {
-      throw Exception(_fiveSForbiddenMessage(response.body));
-    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(response.body.isEmpty ? "Failed to create group" : response.body);
+      throw Exception(
+        _fiveSApiError(
+          response.statusCode,
+          response.body,
+          'Failed to create group',
+        ),
+      );
     }
   }
 
@@ -876,7 +898,13 @@ class AdminService {
       headers: await _authHeaders(),
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception(response.body.isEmpty ? "Failed to remove group" : response.body);
+      throw Exception(
+        _fiveSApiError(
+          response.statusCode,
+          response.body,
+          'Failed to remove group',
+        ),
+      );
     }
   }
 
