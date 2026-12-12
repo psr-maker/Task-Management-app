@@ -32,6 +32,10 @@ class TaskModel {
   final int subtasksCompleted;
   final bool canCompleteMain;
   final List<Map<String, dynamic>> subtasks;
+  final double? targetPercent;
+  final String? percentDirection;
+  final double? achievedPercent;
+  final String? percentResult;
   TaskModel({
     required this.taskCode,
     required this.task,
@@ -64,6 +68,10 @@ class TaskModel {
     this.subtasksCompleted = 0,
     this.canCompleteMain = true,
     this.subtasks = const [],
+    this.targetPercent,
+    this.percentDirection,
+    this.achievedPercent,
+    this.percentResult,
   });
 
   factory TaskModel.fromJson(Map<String, dynamic> json) {
@@ -128,8 +136,21 @@ class TaskModel {
           int.tryParse('${json['subtasksCompleted'] ?? 0}') ?? 0,
       canCompleteMain: json['canCompleteMain'] != false,
       subtasks: _parseSubtasks(json['subtasks']),
+      targetPercent: _readDouble(json['targetPercent'] ?? json['TargetPercent']),
+      percentDirection:
+          (json['percentDirection'] ?? json['PercentDirection'])?.toString(),
+      achievedPercent:
+          _readDouble(json['achievedPercent'] ?? json['AchievedPercent']),
+      percentResult:
+          (json['percentResult'] ?? json['PercentResult'])?.toString(),
     );
   }
+}
+
+double? _readDouble(dynamic v) {
+  if (v == null) return null;
+  if (v is num) return v.toDouble();
+  return double.tryParse(v.toString());
 }
 
 List<Map<String, dynamic>> _parseSubtasks(dynamic raw) {
@@ -164,6 +185,8 @@ class EditTaskRequest {
   final String performanceType;
   final String? startTime;
   final String? endTime;
+  final double? targetPercent;
+  final String? percentDirection;
 
   EditTaskRequest({
     required this.taskCode,
@@ -177,6 +200,8 @@ class EditTaskRequest {
     this.quantity,
     this.startTime,
     this.endTime,
+    this.targetPercent,
+    this.percentDirection,
   });
 
   Map<String, dynamic> toJson() {
@@ -192,6 +217,8 @@ class EditTaskRequest {
       "quantity": quantity,
       "startTime": startTime,
       "endTime": endTime,
+      "targetPercent": targetPercent,
+      "percentDirection": percentDirection,
     };
   }
 }

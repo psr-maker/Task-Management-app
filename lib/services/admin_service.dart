@@ -590,6 +590,7 @@ class AdminService {
     required String taskCode,
     required TaskStatus status,
     int? achievedQuantity,
+    double? achievedPercent,
     int? splitId,
   }) async {
     final token = await AuthService.getToken();
@@ -605,6 +606,7 @@ class AdminService {
         "taskCode": taskCode,
         "status": TaskUtils.apiStatus(status),
         if (achievedQuantity != null) "completedQuantity": achievedQuantity,
+        if (achievedPercent != null) "completedPercent": achievedPercent,
         if (splitId != null) "splitId": splitId,
       }),
     );

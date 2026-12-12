@@ -83,6 +83,13 @@ class _CreateTaskPageState extends State<Createtask> {
   TimeOfDay? startTime;
   TimeOfDay? endTime;
   bool _allowSubtasks = false;
+  // Percent performance (task)
+  String _percentDirection = 'Increase';
+  final TextEditingController percentTargetController = TextEditingController();
+  // Goal performance: Default | Qty | Percent
+  String _goalPerformanceType = 'Default';
+  String _goalPercentDirection = 'Increase';
+  final TextEditingController goalPercentController = TextEditingController();
   bool _isLoading = false;
   DateTime? createdDate;
   DateTime? dueDate;
@@ -183,6 +190,8 @@ class _CreateTaskPageState extends State<Createtask> {
     dueDateController.dispose();
     goalTitleController.dispose();
     goalQuantityController.dispose();
+    percentTargetController.dispose();
+    goalPercentController.dispose();
     goalStartController.dispose();
     goalDueController.dispose();
     quantityController.dispose();
@@ -843,6 +852,15 @@ class _CreateTaskPageState extends State<Createtask> {
       return;
     }
 
+    double? targetPercent;
+    if (selectedPerformanceType == "Percent") {
+      targetPercent = double.tryParse(percentTargetController.text.trim());
+      if (targetPercent == null || targetPercent < 0) {
+        showTopMessage("Enter a target % of 0 or more", isError: true);
+        return;
+      }
+    }
+
     if (dueDate!.isBefore(createdDate!)) {
       showTopMessage(
         "Task due date cannot be before start date",
@@ -921,6 +939,9 @@ class _CreateTaskPageState extends State<Createtask> {
       assignedToIds: _taskAssignedIds.toList(),
       quantitySplits: quantitySplits,
       allowSubtasks: _allowSubtasks,
+      targetPercent: targetPercent,
+      percentDirection:
+          selectedPerformanceType == "Percent" ? _percentDirection : null,
     );
 
     setState(() => _isLoading = false);
@@ -1000,12 +1021,24 @@ class _CreateTaskPageState extends State<Createtask> {
       return;
     }
 
+    final goalIsQty = _goalPerformanceType == 'Qty';
+    final goalIsPercent = _goalPerformanceType == 'Percent';
+
     final yearlyQuantityText = goalQuantityController.text.trim();
     int? targetQuantity;
-    if (yearlyQuantityText.isNotEmpty) {
+    if (goalIsQty && yearlyQuantityText.isNotEmpty) {
       targetQuantity = int.tryParse(yearlyQuantityText);
       if (targetQuantity == null || targetQuantity <= 0) {
         showTopMessage("Enter a target quantity greater than 0", isError: true);
+        return;
+      }
+    }
+
+    double? goalTargetPercent;
+    if (goalIsPercent) {
+      goalTargetPercent = double.tryParse(goalPercentController.text.trim());
+      if (goalTargetPercent == null || goalTargetPercent < 0) {
+        showTopMessage("Enter a target % of 0 or more", isError: true);
         return;
       }
     }
@@ -1082,7 +1115,8 @@ class _CreateTaskPageState extends State<Createtask> {
           );
           return;
         }
-        final monthQuantityText = goal.quantityController.text.trim();
+        final monthQuantityText =
+            goalIsQty ? goal.quantityController.text.trim() : '';
         if (monthQuantityText.isNotEmpty) {
           final monthQuantity = int.tryParse(monthQuantityText);
           if (monthQuantity == null || monthQuantity <= 0) {
@@ -1112,7 +1146,9 @@ class _CreateTaskPageState extends State<Createtask> {
           "dueDate": goal.dueDate!.toIso8601String(),
           "assignedUserIds": goal.assignedUserIds.toList(),
         };
-        final monthQuantity = int.tryParse(goal.quantityController.text.trim());
+        final monthQuantity = goalIsQty
+            ? int.tryParse(goal.quantityController.text.trim())
+            : null;
         if (monthQuantity != null && monthQuantity > 0) {
           item["targetQuantity"] = monthQuantity;
         }
@@ -1137,6 +1173,9 @@ class _CreateTaskPageState extends State<Createtask> {
         startDate: goalStartDate!,
         dueDate: goalDueDate!,
         targetQuantity: targetQuantity,
+        performanceType: goalIsPercent ? 'Percent' : 'Default',
+        targetPercent: goalTargetPercent,
+        percentDirection: goalIsPercent ? _goalPercentDirection : null,
         assignedUserIds: assignedUserIds,
         yearlyAssignedUserIds: _goalType == 'Yearly' ? yearlyAssignedUserIds : null,
         monthlyGoals: _goalType == 'Yearly' ? monthlyGoals : null,
@@ -1725,10 +1764,16 @@ class _CreateTaskPageState extends State<Createtask> {
         _webPair(
           _webBox(
             'Performance',
-            _webDrop(selectedPerformanceType, const ['Default', 'Qty'], (v) {
+            _webDrop(selectedPerformanceType, const ['Default', 'Qty', 'Percent'], (v) {
               setState(() {
                 selectedPerformanceType = v ?? 'Default';
-                if (selectedPerformanceType != 'Qty') quantityController.clear();
+                if (selectedPerformanceType != 'Qty') {
+                  quantityController.clear();
+                  _quantityShares.clear();
+                }
+                if (selectedPerformanceType != 'Percent') {
+                  percentTargetController.clear();
+                }
               });
             }),
           ),
@@ -1744,6 +1789,27 @@ class _CreateTaskPageState extends State<Createtask> {
           const SizedBox(height: 6),
           _quantitySplitSection(),
         ],
+        if (selectedPerformanceType == 'Percent')
+          _webPair(
+            _webBox(
+              'Direction',
+              _webDrop(_percentDirection, const ['Increase', 'Decrease'], (v) {
+                setState(() => _percentDirection = v ?? 'Increase');
+              }),
+            ),
+            _webBox(
+              'Target %',
+              _webText(
+                percentTargetController,
+                'e.g. 12',
+                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                formatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                ],
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ),
         const SizedBox(height: 4),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -1814,7 +1880,19 @@ class _CreateTaskPageState extends State<Createtask> {
             }),
           ),
           _webBox(
-            'Quantity',
+            'Performance',
+            _webDrop(_goalPerformanceType, const ['Default', 'Qty', 'Percent'], (v) {
+              setState(() {
+                _goalPerformanceType = v ?? 'Default';
+                if (_goalPerformanceType != 'Qty') goalQuantityController.clear();
+                if (_goalPerformanceType != 'Percent') goalPercentController.clear();
+              });
+            }),
+          ),
+        ),
+        if (_goalPerformanceType == 'Qty')
+          _webBox(
+            yearly ? 'Yearly target quantity' : 'Target quantity',
             _webText(
               goalQuantityController,
               'Optional',
@@ -1823,7 +1901,28 @@ class _CreateTaskPageState extends State<Createtask> {
               onChanged: (_) => setState(() {}),
             ),
           ),
-        ),
+        if (_goalPerformanceType == 'Percent')
+          _webPair(
+            _webBox(
+              'Direction',
+              _webDrop(_goalPercentDirection, const ['Increase', 'Decrease'], (v) {
+                setState(() => _goalPercentDirection = v ?? 'Increase');
+              }),
+            ),
+            _webBox(
+              'Target %',
+              _webText(
+                goalPercentController,
+                'e.g. 12',
+                keyboard: const TextInputType.numberWithOptions(decimal: true),
+                formatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                ],
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          ),
+        const SizedBox(height: 14),
         _webStaff(
           () => yearly
               ? _pickUsers(
@@ -2050,11 +2149,15 @@ class _CreateTaskPageState extends State<Createtask> {
             CustomFormWidgets.dropdown(
               context: context,
               value: selectedPerformanceType,
-              items: ["Default", "Qty"],
+              items: ["Default", "Qty", "Percent"],
               onChanged: (v) => setState(() {
                 selectedPerformanceType = v ?? "Default";
                 if (selectedPerformanceType != "Qty") {
                   quantityController.clear();
+                  _quantityShares.clear();
+                }
+                if (selectedPerformanceType != "Percent") {
+                  percentTargetController.clear();
                 }
               }),
               hint: "Select Performance Type",
@@ -2084,6 +2187,33 @@ class _CreateTaskPageState extends State<Createtask> {
           ),
           const SizedBox(height: 12),
           _quantitySplitSection(),
+        ],
+        if (selectedPerformanceType == "Percent") ...[
+          const SizedBox(height: 20),
+          _row2(
+            _labeled(
+              "Direction",
+              CustomFormWidgets.dropdown(
+                context: context,
+                value: _percentDirection,
+                items: ["Increase", "Decrease"],
+                onChanged: (v) =>
+                    setState(() => _percentDirection = v ?? "Increase"),
+                hint: "Select direction",
+              ),
+            ),
+            _labeled(
+              "Target %",
+              CustomFormWidgets.textField(
+                context,
+                percentTargetController,
+                hint: "e.g. 12",
+                maxLines: 1,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+              ),
+            ),
+          ),
         ],
 
         const SizedBox(height: 12),
@@ -2302,10 +2432,54 @@ class _CreateTaskPageState extends State<Createtask> {
         ),
         const SizedBox(height: 20),
         _labeled(
-          _goalType == 'Yearly' ? "Yearly target quantity" : "Target quantity",
-          _quantityInput(goalQuantityController),
-          optional: true,
+          "Performance Type",
+          CustomFormWidgets.dropdown(
+            context: context,
+            value: _goalPerformanceType,
+            items: ["Default", "Qty", "Percent"],
+            onChanged: (v) => setState(() {
+              _goalPerformanceType = v ?? "Default";
+              if (_goalPerformanceType != "Qty") goalQuantityController.clear();
+              if (_goalPerformanceType != "Percent") goalPercentController.clear();
+            }),
+            hint: "Select Performance Type",
+          ),
         ),
+        if (_goalPerformanceType == "Qty") ...[
+          const SizedBox(height: 20),
+          _labeled(
+            _goalType == 'Yearly' ? "Yearly target quantity" : "Target quantity",
+            _quantityInput(goalQuantityController),
+            optional: true,
+          ),
+        ],
+        if (_goalPerformanceType == "Percent") ...[
+          const SizedBox(height: 20),
+          _row2(
+            _labeled(
+              "Direction",
+              CustomFormWidgets.dropdown(
+                context: context,
+                value: _goalPercentDirection,
+                items: ["Increase", "Decrease"],
+                onChanged: (v) =>
+                    setState(() => _goalPercentDirection = v ?? "Increase"),
+                hint: "Select direction",
+              ),
+            ),
+            _labeled(
+              "Target %",
+              CustomFormWidgets.textField(
+                context,
+                goalPercentController,
+                hint: "e.g. 12",
+                maxLines: 1,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 22),
         if (_goalType == 'Monthly') ...[
           Row(
@@ -2405,8 +2579,10 @@ class _CreateTaskPageState extends State<Createtask> {
           ],
         ),
         const SizedBox(height: 8),
-        _quantitySummary(),
-        const SizedBox(height: 8),
+        if (_goalPerformanceType == 'Qty') ...[
+          _quantitySummary(),
+          const SizedBox(height: 8),
+        ],
         if (!canGenerate)
           _hintBox('Pick start and due dates. Months will be created for you.')
         else if (_subGoals.isEmpty)
@@ -2676,6 +2852,7 @@ class _CreateTaskPageState extends State<Createtask> {
             ],
           ),
           const SizedBox(height: 10),
+          if (_goalPerformanceType == 'Qty') ...[
           Align(
             alignment: Alignment.centerLeft,
             child: Text.rich(
@@ -2735,6 +2912,7 @@ class _CreateTaskPageState extends State<Createtask> {
               ),
             ),
           ),
+          ],
           const SizedBox(height: 10),
           _monthPriority(goal),
           const SizedBox(height: 10),

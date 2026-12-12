@@ -13,6 +13,7 @@ import 'package:staff_work_track/core/widgets/form_popup.dart';
 import 'package:staff_work_track/widgets/customfieldwidget.dart';
 import 'package:staff_work_track/core/widgets/msgsnackbar.dart';
 import 'package:staff_work_track/utils/time_utils.dart';
+import 'package:staff_work_track/utils/percent_performance.dart';
 
 class EditTask extends StatefulWidget {
   final TaskModel task;
@@ -34,6 +35,8 @@ class _EditTaskState extends State<EditTask> {
   List<RemovedUser> removedUsers = [];
   String? selectedPriority;
   String selectedPerformanceType = "Default";
+  String _percentDirection = "Increase";
+  final TextEditingController percentTargetController = TextEditingController();
   DateTime? dueDate;
   TimeOfDay? startTime;
   TimeOfDay? endTime;
@@ -109,8 +112,24 @@ class _EditTaskState extends State<EditTask> {
     nameController.text = widget.task.task;
     descriController.text = widget.task.description;
     selectedPriority = widget.task.priority;
-    selectedPerformanceType =
-        widget.task.performanceType.toLowerCase() == "qty" ? "Qty" : "Default";
+    final originalType = widget.task.performanceType.toLowerCase();
+    selectedPerformanceType = originalType == "qty"
+        ? "Qty"
+        : originalType == "percent"
+            ? "Percent"
+            : "Default";
+    if (selectedPerformanceType == "Percent") {
+      _percentDirection =
+          PercentPerformance.isDecrease(widget.task.percentDirection)
+              ? "Decrease"
+              : "Increase";
+      final target = widget.task.targetPercent;
+      if (target != null) {
+        percentTargetController.text = target == target.roundToDouble()
+            ? target.toStringAsFixed(0)
+            : target.toString();
+      }
+    }
 
     createdDateController.text = TimeUtils.formatDateValue(widget.task.createdAt);
 
@@ -434,7 +453,7 @@ class _EditTaskState extends State<EditTask> {
                       CustomFormWidgets.dropdown(
                         context: context,
                         value: selectedPerformanceType,
-                        items: const ["Default", "Qty"],
+                        items: const ["Default", "Qty", "Percent"],
                         onChanged: (value) => setState(() {
                           selectedPerformanceType = value ?? "Default";
                           if (selectedPerformanceType != "Qty") {
@@ -466,6 +485,35 @@ class _EditTaskState extends State<EditTask> {
                       hint: "Enter quantity",
                       maxLines: 1,
                       keyboardType: TextInputType.number,
+                    ),
+                  ],
+                  if (selectedPerformanceType == "Percent") ...[
+                    const SizedBox(height: 20),
+                    _row2(
+                      _labeled(
+                        "Direction",
+                        CustomFormWidgets.dropdown(
+                          context: context,
+                          value: _percentDirection,
+                          items: const ["Increase", "Decrease"],
+                          onChanged: (value) => setState(
+                            () => _percentDirection = value ?? "Increase",
+                          ),
+                          hint: "Select direction",
+                        ),
+                      ),
+                      _labeled(
+                        "Target %",
+                        CustomFormWidgets.textField(
+                          context,
+                          percentTargetController,
+                          hint: "e.g. 12",
+                          maxLines: 1,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 20),
@@ -571,6 +619,18 @@ class _EditTaskState extends State<EditTask> {
                           return;
                         }
 
+                        double? editTargetPercent;
+                        if (selectedPerformanceType == "Percent") {
+                          editTargetPercent = double.tryParse(
+                            percentTargetController.text.trim(),
+                          );
+                          if (editTargetPercent == null ||
+                              editTargetPercent < 0) {
+                            showTopMessage("Enter a target % of 0 or more");
+                            return;
+                          }
+                        }
+
                         // Check quantity reduction
                         bool createRemainingTask = false;
                         if (widget.task.performanceType.toLowerCase() ==
@@ -630,6 +690,11 @@ class _EditTaskState extends State<EditTask> {
                                 .map((u) => u.userId)
                                 .toList(),
                             removedUsers: removedUsers,
+                            targetPercent: editTargetPercent,
+                            percentDirection: selectedPerformanceType ==
+                                    "Percent"
+                                ? _percentDirection
+                                : null,
                           ),
                         );
 

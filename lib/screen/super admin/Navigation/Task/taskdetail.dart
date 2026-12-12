@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:staff_work_track/Models/userstask.dart';
+import 'package:staff_work_track/utils/percent_performance.dart';
 import 'package:staff_work_track/core/providers/data_refresh_provider.dart';
 import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
@@ -598,6 +599,20 @@ class _TaskDetailsState extends State<TaskDetails> {
           _webLine('Start time', task!.startTime ?? '—'),
           _webLine('Due time', task!.endTime ?? '—'),
           _webLine('Performance', task!.performanceType),
+          if (_hasPercent) ...[
+            _webLine(
+              'Target %',
+              PercentPerformance.targetLabel(
+                task!.percentDirection,
+                task!.targetPercent,
+              ),
+            ),
+            if (task!.achievedPercent != null)
+              _webLine(
+                'Achieved %',
+                "${PercentPerformance.format(task!.achievedPercent)} (${PercentPerformance.resultLabel(task!.percentResult ?? PercentPerformance.result(direction: task!.percentDirection, target: task!.targetPercent, achieved: task!.achievedPercent))})",
+              ),
+          ],
           _webLine('Assigned by', AppHelpers.extractName(task!.assignedBy)),
           _webLine('Department', AppHelpers.extractName(task!.assignerDepartment)),
           if (groups.isNotEmpty) _webLine('Departments', groups),
@@ -763,6 +778,10 @@ class _TaskDetailsState extends State<TaskDetails> {
                   const SizedBox(height: 14),
                   _quantityStrip(),
                 ],
+                if (_hasPercent) ...[
+                  const SizedBox(height: 14),
+                  _percentStrip(),
+                ],
                 if (_showShareList) ...[
                   const SizedBox(height: 14),
                   _shareAssignments(),
@@ -819,6 +838,10 @@ class _TaskDetailsState extends State<TaskDetails> {
           if (_hasQuantity) ...[
             const SizedBox(height: 14),
             _quantityStrip(),
+          ],
+          if (_hasPercent) ...[
+            const SizedBox(height: 14),
+            _percentStrip(),
           ],
           if (_showShareList) ...[
             const SizedBox(height: 14),
@@ -1053,6 +1076,42 @@ class _TaskDetailsState extends State<TaskDetails> {
     );
   }
 
+  bool get _hasPercent =>
+      PercentPerformance.isPercentType(task!.performanceType) ||
+      task!.targetPercent != null;
+
+  Widget _percentStrip() {
+    final result = task!.percentResult ??
+        PercentPerformance.result(
+          direction: task!.percentDirection,
+          target: task!.targetPercent,
+          achieved: task!.achievedPercent,
+        );
+    return Row(
+      children: [
+        Expanded(
+          child: _infoRow(
+            Icons.percent,
+            PercentPerformance.isDecrease(task!.percentDirection)
+                ? "Target (decrease)"
+                : "Target (increase)",
+            PercentPerformance.format(task!.targetPercent),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: _infoRow(
+            Icons.check_circle_outline,
+            "Achieved %",
+            task!.achievedPercent == null
+                ? "-"
+                : "${PercentPerformance.format(task!.achievedPercent)} ${PercentPerformance.resultLabel(result)}",
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _quantityStrip() {
     final userId = _userId;
     final useShare = !_seesEveryShare && userId != null;
@@ -1266,15 +1325,17 @@ class _TaskDetailsState extends State<TaskDetails> {
         ),
         const SizedBox(height: 6),
         Text(
-          task!.canCompleteMain
-              ? 'All subtasks done — you can complete the main task.'
-              : 'Complete every subtask, then mark the main task complete.',
+          task!.subtasksTotal == 0
+              ? 'No subtasks yet. Add some, or complete the main task directly.'
+              : task!.canCompleteMain
+                  ? 'All subtasks done — you can complete the main task.'
+                  : 'Complete every subtask, then mark the main task complete.',
           style: TextStyle(fontSize: 12, color: WebTheme.mutedOf(context)),
         ),
         const SizedBox(height: 10),
         if (children.isEmpty)
           Text(
-            'No subtasks yet. Add dated work items (e.g. 1–9, 9–21).',
+            'No subtasks added.',
             style: TextStyle(fontSize: 13, color: ink.withValues(alpha: 0.7)),
           )
         else
@@ -1497,10 +1558,20 @@ class _TaskDetailsState extends State<TaskDetails> {
 
   Future<void> _completeMainTask() async {
     if (task == null) return;
+    double? achievedPercent;
+    if (_hasPercent && task!.targetPercent != null) {
+      achievedPercent = await showAchievedPercentDialog(
+        context,
+        target: task!.targetPercent!,
+        direction: task!.percentDirection,
+      );
+      if (achievedPercent == null || !mounted) return;
+    }
     try {
       await AdminService.updateTaskStatus(
         taskCode: task!.taskCode,
         status: TaskStatus.completed,
+        achievedPercent: achievedPercent,
       );
       showTopMessage('Main task completed', isError: false);
       await fetchTaskDetails();

@@ -10,6 +10,7 @@ import 'package:staff_work_track/services/auth_service.dart';
 import 'package:staff_work_track/services/superadmin_service.dart';
 import 'package:staff_work_track/utils/app_helper.dart';
 import 'package:staff_work_track/utils/time_utils.dart';
+import 'package:staff_work_track/utils/percent_performance.dart';
 import 'package:staff_work_track/utils/jwt_helper.dart';
 import 'package:staff_work_track/utils/role_hierarchy.dart';
 import 'package:staff_work_track/widgets/customfieldwidget.dart';
@@ -30,6 +31,9 @@ class _EditGoalPageState extends State<EditGoalPage> {
   final TextEditingController goalStartController = TextEditingController();
   final TextEditingController goalDueController = TextEditingController();
   final TextEditingController quantityController = TextEditingController();
+  final TextEditingController percentController = TextEditingController();
+  late final bool _isPercentGoal;
+  String _percentDirection = "Increase";
 
   String? selectedPriority;
   bool isLoading = false;
@@ -61,6 +65,21 @@ class _EditGoalPageState extends State<EditGoalPage> {
       quantityController.text = quantity.toString();
     }
 
+    final percentInfo = PercentPerformance.read(goal);
+    _isPercentGoal = percentInfo.isPercent;
+    if (_isPercentGoal) {
+      _percentDirection =
+          PercentPerformance.isDecrease(percentInfo.direction)
+              ? "Decrease"
+              : "Increase";
+      final target = percentInfo.target;
+      if (target != null) {
+        percentController.text = target == target.roundToDouble()
+            ? target.toStringAsFixed(0)
+            : target.toString();
+      }
+    }
+
     final goalType = (goal["goalType"] ?? goal["GoalType"] ?? "")
         .toString()
         .toLowerCase();
@@ -76,6 +95,7 @@ class _EditGoalPageState extends State<EditGoalPage> {
     goalStartController.dispose();
     goalDueController.dispose();
     quantityController.dispose();
+    percentController.dispose();
     super.dispose();
   }
 
@@ -323,7 +343,16 @@ class _EditGoalPageState extends State<EditGoalPage> {
       return;
     }
 
-    final quantityText = quantityController.text.trim();
+    double? targetPercent;
+    if (_isPercentGoal) {
+      targetPercent = double.tryParse(percentController.text.trim());
+      if (targetPercent == null || targetPercent < 0) {
+        showTopMessage("Target % must be 0 or more");
+        return;
+      }
+    }
+
+    final quantityText = _isPercentGoal ? "" : quantityController.text.trim();
     int? targetQuantity;
     if (quantityText.isNotEmpty) {
       targetQuantity = int.tryParse(quantityText);
@@ -357,6 +386,8 @@ class _EditGoalPageState extends State<EditGoalPage> {
       priority: selectedPriority,
       dueDate: dueDate,
       targetQuantity: targetQuantity,
+      targetPercent: targetPercent,
+      percentDirection: _isPercentGoal ? _percentDirection : null,
       assignedUserIds: assignedUserIds,
     );
     if (!mounted) return;
@@ -374,6 +405,10 @@ class _EditGoalPageState extends State<EditGoalPage> {
       "title": title,
       "dueDate": dueDate.toIso8601String(),
       "priority": selectedPriority,
+      if (_isPercentGoal) ...{
+        "targetPercent": targetPercent,
+        "percentDirection": _percentDirection,
+      },
       "targetQuantity": targetQuantity ??
           _readInt(
             widget.goal["targetQuantity"] ?? widget.goal["TargetQuantity"],
@@ -440,6 +475,30 @@ class _EditGoalPageState extends State<EditGoalPage> {
                   onChanged: (v) => setState(() => selectedPriority = v),
                   hint: "Select Priority",
                 ),
+                if (_isPercentGoal) ...[
+                  const SizedBox(height: 20),
+                  CustomFormWidgets.label(context, "Direction"),
+                  const SizedBox(height: 8),
+                  CustomFormWidgets.dropdown(
+                    context: context,
+                    value: _percentDirection,
+                    items: const ["Increase", "Decrease"],
+                    onChanged: (v) =>
+                        setState(() => _percentDirection = v ?? "Increase"),
+                    hint: "Select direction",
+                  ),
+                  const SizedBox(height: 20),
+                  CustomFormWidgets.label(context, "Target %"),
+                  const SizedBox(height: 8),
+                  CustomFormWidgets.textField(
+                    context,
+                    percentController,
+                    hint: "e.g. 12",
+                    maxLines: 1,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                  ),
+                ] else ...[
                 const SizedBox(height: 20),
                 CustomFormWidgets.label(context, "Target quantity"),
                 const SizedBox(height: 8),
@@ -470,6 +529,7 @@ class _EditGoalPageState extends State<EditGoalPage> {
                     ),
                   ),
                 ),
+                ],
                 if (_canEditStaff) ...[
                   const SizedBox(height: 20),
                   Row(

@@ -14,6 +14,7 @@ import 'package:staff_work_track/utils/app_helper.dart';
 import 'package:staff_work_track/utils/goal_assignment.dart';
 import 'package:staff_work_track/utils/goal_quantity.dart';
 import 'package:staff_work_track/utils/goal_task_enrich.dart';
+import 'package:staff_work_track/utils/percent_performance.dart';
 import 'package:staff_work_track/utils/enum.dart';
 import 'package:staff_work_track/services/admin_service.dart';
 import 'package:staff_work_track/utils/TaskUtils.dart';
@@ -374,7 +375,8 @@ class _TaskCardState extends State<Taskstatus> {
     if (!_allowSubtasks) return true;
     final total = int.tryParse('${widget.task['subtasksTotal'] ?? 0}') ?? 0;
     final done = int.tryParse('${widget.task['subtasksCompleted'] ?? 0}') ?? 0;
-    return total > 0 && done == total;
+    // No subtasks yet: main task can be completed directly.
+    return done == total;
   }
 
   void _notifyGoalRefresh() {
@@ -659,6 +661,8 @@ class _TaskCardState extends State<Taskstatus> {
     return false;
   }
 
+  bool get _taskIsPercent => PercentPerformance.read(widget.task).isPercent;
+
   bool get _taskMeasuresQuantity {
     final type = (widget.task["performanceType"] ??
             widget.task["PerformanceType"] ??
@@ -818,6 +822,36 @@ class _TaskCardState extends State<Taskstatus> {
                       ),
                     ),
                   ],
+                  if (_taskIsPercent) ...[
+                    const SizedBox(height: 4),
+                    Builder(
+                      builder: (context) {
+                        final info = PercentPerformance.read(widget.task);
+                        final done = isCompleted && info.achieved != null;
+                        return Wrap(
+                          spacing: 6,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              done
+                                  ? "Achieved ${PercentPerformance.format(info.achieved)} of ${PercentPerformance.format(info.target)}"
+                                  : PercentPerformance.targetLabel(
+                                      info.direction,
+                                      info.target,
+                                    ),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: WebTheme.brandOf(context),
+                              ),
+                            ),
+                            if (done) PercentResultChip(result: info.result),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                   if (isCompleted && _taskMeasuresQuantity) ...[
                     const SizedBox(height: 4),
                     Text(
@@ -971,6 +1005,7 @@ class _TaskCardState extends State<Taskstatus> {
                               }
                               final previous = selectedStatus;
                               int? achievedQuantity;
+                              double? achievedPercent;
                               if (value == TaskStatus.completed) {
                                 if (!_canCompleteMain) {
                                   showAppMessage(
@@ -983,9 +1018,50 @@ class _TaskCardState extends State<Taskstatus> {
                                   const Duration(milliseconds: 300),
                                 );
                                 if (!mounted) return;
-                                final assigned = _myQuantity > 0
-                                    ? _myQuantity
-                                    : await _loadAssignedQuantity();
+                                if (_taskIsPercent) {
+                                  var info =
+                                      PercentPerformance.read(widget.task);
+                                  if (info.target == null) {
+                                    try {
+                                      final fresh = _asTaskMap(
+                                        await SuperAdminService.getTaskByCode(
+                                          (widget.task["taskCode"] ??
+                                                  widget.task["TaskCode"])
+                                              .toString(),
+                                        ),
+                                      );
+                                      for (final k in const [
+                                        "targetPercent",
+                                        "percentDirection",
+                                      ]) {
+                                        if (fresh[k] != null) {
+                                          widget.task[k] = fresh[k];
+                                        }
+                                      }
+                                    } catch (e) {
+                                      debugPrint("Percent target load failed: $e");
+                                    }
+                                    info =
+                                        PercentPerformance.read(widget.task);
+                                  }
+                                  if (!mounted) return;
+                                  if (info.target != null) {
+                                    achievedPercent =
+                                        await showAchievedPercentDialog(
+                                      context,
+                                      target: info.target!,
+                                      direction: info.direction,
+                                    );
+                                    if (!mounted || achievedPercent == null) {
+                                      return;
+                                    }
+                                  }
+                                }
+                                final assigned = _taskIsPercent
+                                    ? 0
+                                    : _myQuantity > 0
+                                        ? _myQuantity
+                                        : await _loadAssignedQuantity();
                                 if (!mounted) return;
                                 if (assigned > 0) {
                                   achievedQuantity = await _askAchievedQuantity(
@@ -1007,7 +1083,20 @@ class _TaskCardState extends State<Taskstatus> {
                                   taskCode: widget.task["taskCode"],
                                   status: value,
                                   achievedQuantity: achievedQuantity,
+                                  achievedPercent: achievedPercent,
                                 );
+                                if (achievedPercent != null) {
+                                  final info =
+                                      PercentPerformance.read(widget.task);
+                                  widget.task["achievedPercent"] =
+                                      achievedPercent;
+                                  widget.task["percentResult"] =
+                                      PercentPerformance.result(
+                                    direction: info.direction,
+                                    target: info.target,
+                                    achieved: achievedPercent,
+                                  );
+                                }
                                 _writeViewerStatus(value);
                                 _notifyGoalRefresh();
                                 await _loadSavedCompletedQuantity();
@@ -1594,6 +1683,11 @@ class _GoalCardState extends State<GoalCard> {
                             const SizedBox(height: 12),
                             _quantityStrip(quantity),
                           ],
+                          if (quantity == null &&
+                              PercentPerformance.read(widget.goal).isPercent) ...[
+                            const SizedBox(height: 12),
+                            _percentStrip(),
+                          ],
                           const SizedBox(height: 12),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1711,6 +1805,54 @@ class _GoalCardState extends State<GoalCard> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _percentStrip() {
+    final info = PercentPerformance.read(widget.goal);
+    var achieved = info.achieved;
+    if (achieved == null) {
+      // Yearly goal: average of its monthly goals' achieved %.
+      final values = _monthlyGoalsOf(widget.goal)
+          .map((m) => PercentPerformance.read(m).achieved)
+          .whereType<double>()
+          .toList();
+      if (values.isNotEmpty) {
+        achieved = values.reduce((a, b) => a + b) / values.length;
+      }
+    }
+    final result = achieved == null
+        ? null
+        : PercentPerformance.result(
+            direction: info.direction,
+            target: info.target,
+            achieved: achieved,
+          );
+    return Row(
+      children: [
+        Expanded(
+          child: _qtyText(
+            PercentPerformance.isDecrease(info.direction)
+                ? "Target (decrease)"
+                : "Target (increase)",
+            PercentPerformance.format(info.target),
+          ),
+        ),
+        Expanded(
+          child: _qtyText(
+            "Achieved %",
+            PercentPerformance.format(achieved),
+            valueColor:
+                result == null ? null : PercentPerformance.resultColor(result),
+          ),
+        ),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: PercentResultChip(result: result),
+          ),
+        ),
+      ],
     );
   }
 

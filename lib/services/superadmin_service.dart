@@ -192,6 +192,9 @@ class SuperAdminService {
     required DateTime startDate,
     required DateTime dueDate,
     int? targetQuantity,
+    String performanceType = 'Default',
+    double? targetPercent,
+    String? percentDirection,
     List<int>? assignedUserIds,
     List<int>? yearlyAssignedUserIds,
     List<Map<String, dynamic>>? monthlyGoals,
@@ -214,6 +217,9 @@ class SuperAdminService {
         "startDate": startDate.toIso8601String(),
         "dueDate": dueDate.toIso8601String(),
         if (targetQuantity != null) "targetQuantity": targetQuantity,
+        "performanceType": performanceType,
+        if (targetPercent != null) "targetPercent": targetPercent,
+        if (percentDirection != null) "percentDirection": percentDirection,
         if (sendParentGoalId && parentGoalId != null) "parentGoalId": parentGoalId,
         if (assignedUserIds != null) "assignedUserIds": assignedUserIds,
         if (isYearly && yearlyAssignedUserIds != null)
@@ -297,6 +303,8 @@ class SuperAdminService {
     required List<int> assignedToIds,
     List<Map<String, dynamic>> quantitySplits = const [],
     bool allowSubtasks = false,
+    double? targetPercent,
+    String? percentDirection,
   }) async {
     try {
       final token = await AuthService.getToken();
@@ -345,6 +353,9 @@ class SuperAdminService {
         "assignedToIds": assignedToIds,
 
         "allowSubtasks": allowSubtasks,
+
+        if (targetPercent != null) "targetPercent": targetPercent,
+        if (percentDirection != null) "percentDirection": percentDirection,
       };
 
       print("CREATE TASK BODY:");
@@ -686,6 +697,8 @@ class SuperAdminService {
     String? priority,
     required DateTime dueDate,
     int? targetQuantity,
+    double? targetPercent,
+    String? percentDirection,
     List<int>? assignedUserIds,
   }) async {
     final token = await AuthService.getToken();
@@ -702,6 +715,8 @@ class SuperAdminService {
         "priority": priority,
         "dueDate": dueDate.toIso8601String(),
         if (targetQuantity != null) "targetQuantity": targetQuantity,
+        if (targetPercent != null) "targetPercent": targetPercent,
+        if (percentDirection != null) "percentDirection": percentDirection,
         if (assignedUserIds != null) "assignedUserIds": assignedUserIds,
       }),
     );
