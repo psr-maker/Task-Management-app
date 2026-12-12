@@ -12,6 +12,8 @@ import 'package:staff_work_track/utils/TaskUtils.dart';
 import 'package:staff_work_track/utils/app_helper.dart';
 import 'package:staff_work_track/utils/goal_assignment.dart';
 import 'package:staff_work_track/utils/goal_quantity.dart';
+import 'package:staff_work_track/utils/goal_achievement.dart';
+import 'package:staff_work_track/utils/percent_performance.dart';
 import 'package:staff_work_track/utils/time_utils.dart';
 import 'package:staff_work_track/widgets/StatCard.dart';
 
@@ -1729,7 +1731,8 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
         DataColumn(label: Text("Priority")),
         DataColumn(label: Text("Due Date")),
         DataColumn(label: Text("Completed Date")),
-        DataColumn(label: Text("Progress")),
+        DataColumn(label: Text("Tasks completed %")),
+        DataColumn(label: Text("Target achieved %")),
         DataColumn(label: Text("Points")),
         DataColumn(label: Text("Overdue")),
       ],
@@ -1835,6 +1838,12 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
         DataCell(
           Text(
             _percentLabel(goal["progress"]),
+            style: _tableStyle,
+          ),
+        ),
+        DataCell(
+          Text(
+            _goalAchievedLabel(goal),
             style: _tableStyle,
           ),
         ),
@@ -2215,6 +2224,39 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
     return "$text hrs";
   }
 
+  /// "Target achieved %": Qty goals use achieved vs target quantity,
+  /// Percent goals use achieved % vs target %, Default goals show "-".
+  String _goalAchievedLabel(dynamic goal) {
+    if (goal is! Map) return "-";
+    final map = Map<String, dynamic>.from(goal);
+
+    var target = 0;
+    var done = 0;
+    if (isYearlyGoal(map) && _monthsOf(map).isNotEmpty) {
+      for (final month in _monthsOf(map)) {
+        final totals = _qtyTotals(month);
+        target += totals.target;
+        done += totals.done;
+      }
+    } else {
+      final totals = _qtyTotals(map);
+      target = totals.target;
+      done = totals.done;
+    }
+    if (target > 0) return formatQuantityPercent(quantityPercent(done, target));
+
+    final info = PercentPerformance.read(map);
+    if (info.isPercent && info.target != null) {
+      final result = percentAchievement(
+        direction: info.direction,
+        target: info.target!,
+        achieved: info.achieved,
+      );
+      return result.result == null ? "-" : achievementText(result);
+    }
+    return "-";
+  }
+
   String _percentLabel(dynamic value) {
     final number = value is num
         ? value.toDouble()
@@ -2393,7 +2435,8 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
           "Priority",
           "Due Date",
           "Completed Date",
-          "Progress",
+          "Tasks completed %",
+          "Target achieved %",
           "Points",
           "Overdue",
         ];
@@ -2524,6 +2567,7 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
                     filteredGoals[index]["completed_Date"],
               ),
               _percentLabel(filteredGoals[index]["progress"]),
+              _goalAchievedLabel(filteredGoals[index]),
               (filteredGoals[index]["points"] ?? 0).toString(),
               filteredGoals[index]["isOverdue"] == true ? "Yes" : "No",
             ],

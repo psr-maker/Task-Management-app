@@ -13,6 +13,7 @@ import 'package:staff_work_track/services/superadmin_service.dart';
 import 'package:staff_work_track/utils/jwt_helper.dart';
 import 'package:staff_work_track/utils/goal_assignment.dart';
 import 'package:staff_work_track/utils/goal_quantity.dart';
+import 'package:staff_work_track/utils/overdue.dart';
 import 'package:staff_work_track/utils/goal_task_enrich.dart';
 import 'package:staff_work_track/widgets/StatCard.dart';
 import 'package:staff_work_track/widgets/adaptive_goal_cards.dart';
@@ -25,6 +26,7 @@ class Allgoals extends StatefulWidget {
   final bool boardStyle;
   final bool expandYearlyInline;
   final bool showLooseTasks;
+  final bool overdueOnly;
   final Function(String, bool)? onDelete;
 
   const Allgoals({
@@ -36,6 +38,7 @@ class Allgoals extends StatefulWidget {
     this.boardStyle = false,
     this.expandYearlyInline = false,
     this.showLooseTasks = false,
+    this.overdueOnly = false,
     this.onDelete,
   });
 
@@ -52,6 +55,7 @@ class _AllgoalsState extends State<Allgoals> {
   DateTime? _seenGoalRefresh;
   DateTime? _seenTaskRefresh;
   Timer? _reloadTimer;
+  final ScrollController _boardScroll = ScrollController();
 
   @override
   void initState() {
@@ -90,6 +94,7 @@ class _AllgoalsState extends State<Allgoals> {
   void dispose() {
     _reloadTimer?.cancel();
     _refresh?.removeListener(_onDataRefresh);
+    _boardScroll.dispose();
     super.dispose();
   }
 
@@ -304,6 +309,8 @@ class _AllgoalsState extends State<Allgoals> {
       return value.toLowerCase().replaceAll(" ", "").replaceAll("_", "");
     }
 
+    if (widget.overdueOnly && !isOverdueItem(goal)) return false;
+
     final query = widget.searchQuery.trim().toLowerCase();
     if (query.isNotEmpty) {
       final title = (goal["title"] ?? "").toString().toLowerCase();
@@ -479,10 +486,16 @@ class _AllgoalsState extends State<Allgoals> {
           ),
         );
       }
-      return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-        itemCount: filteredGoals.length,
-        itemBuilder: (context, index) => _goalCard(filteredGoals[index].goal),
+      return Scrollbar(
+        controller: _boardScroll,
+        thumbVisibility: true,
+        child: ListView.builder(
+          controller: _boardScroll,
+          padding: const EdgeInsets.fromLTRB(8, 4, 12, 12),
+          itemCount: filteredGoals.length,
+          itemBuilder: (context, index) =>
+              _goalCard(filteredGoals[index].goal),
+        ),
       );
     }
 

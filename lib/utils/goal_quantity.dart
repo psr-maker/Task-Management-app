@@ -382,8 +382,20 @@ List<Map> _tasksUnderGoal(
   return result;
 }
 
-/// Progress is how many tasks under the goal are completed.
-/// Quantity does not reduce this. With no tasks, stored progress is used.
+/// Completed and total tasks under a goal (and its months).
+({int done, int total}) goalTaskCounts(
+  Map goal, {
+  Iterable<Map>? months,
+  Iterable? tasks,
+}) {
+  final list = _tasksUnderGoal(goal, months: months, tasks: tasks);
+  return (done: tasksCompletedCount(list), total: list.length);
+}
+
+/// "Tasks completed": how many tasks under the goal are finished.
+/// This is completion only. Target achievement (Qty / Percent) is a
+/// separate measure, see goal_achievement.dart.
+/// With no tasks, the stored task-completion progress is used.
 int goalProgressPercent(
   Map goal, {
   Iterable<Map>? months,
@@ -396,14 +408,6 @@ int goalProgressPercent(
     if (done >= taskList.length) return 100;
     return ((done * 100) / taskList.length).round();
   }
-
-  final quantity = goalQuantityView(
-    goal,
-    months: months,
-    tasks: tasks,
-    preferMonthTotals: preferMonthTotals,
-  );
-  if (quantity != null) return quantity.percent;
 
   final stored = goal["progress"] ?? goal["Progress"] ?? 0;
   if (stored is num) return stored.round().clamp(0, 100);

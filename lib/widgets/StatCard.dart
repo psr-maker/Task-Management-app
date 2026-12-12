@@ -15,6 +15,8 @@ import 'package:staff_work_track/utils/goal_assignment.dart';
 import 'package:staff_work_track/utils/goal_quantity.dart';
 import 'package:staff_work_track/utils/goal_task_enrich.dart';
 import 'package:staff_work_track/utils/percent_performance.dart';
+import 'package:staff_work_track/utils/goal_achievement.dart';
+import 'package:staff_work_track/utils/overdue.dart';
 import 'package:staff_work_track/utils/enum.dart';
 import 'package:staff_work_track/services/admin_service.dart';
 import 'package:staff_work_track/utils/TaskUtils.dart';
@@ -663,6 +665,11 @@ class _TaskCardState extends State<Taskstatus> {
 
   bool get _taskIsPercent => PercentPerformance.read(widget.task).isPercent;
 
+  bool get _taskOverdue => isOverdueItem(
+        widget.task,
+        statusOverride: isCompleted ? "completed" : "open",
+      );
+
   bool get _taskMeasuresQuantity {
     final type = (widget.task["performanceType"] ??
             widget.task["PerformanceType"] ??
@@ -773,8 +780,10 @@ class _TaskCardState extends State<Taskstatus> {
           color: WebTheme.surfaceOf(context),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: WebTheme.lineOf(context),
-            width: 1.2,
+            color: _taskOverdue
+                ? const Color(0xFFDC2626)
+                : WebTheme.lineOf(context),
+            width: _taskOverdue ? 1.6 : 1.2,
           ),
         ),
         child: Row(
@@ -846,7 +855,7 @@ class _TaskCardState extends State<Taskstatus> {
                                 color: WebTheme.brandOf(context),
                               ),
                             ),
-                            if (done) PercentResultChip(result: info.result),
+                            if (done) PercentResultChip(result: info.result, direction: info.direction),
                           ],
                         );
                       },
@@ -885,11 +894,15 @@ class _TaskCardState extends State<Taskstatus> {
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    "Due: ${AppHelpers.formatDate(widget.task["dueDate"])}",
+                    _taskOverdue
+                        ? "Due: ${AppHelpers.formatDate(widget.task["dueDate"])} · Overdue"
+                        : "Due: ${AppHelpers.formatDate(widget.task["dueDate"])}",
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: WebTheme.mutedOf(context),
+                      color: _taskOverdue
+                          ? const Color(0xFFDC2626)
+                          : WebTheme.mutedOf(context),
                     ),
                   ),
                 ],
@@ -1558,6 +1571,20 @@ class _GoalCardState extends State<GoalCard> {
       tasks: isYearly ? null : tasks,
       preferMonthTotals: isYearly,
     );
+    final taskCounts = goalTaskCounts(
+      widget.goal,
+      months: isYearly ? monthlyGoals : null,
+      tasks: isYearly ? null : tasks,
+    );
+    final achievement = goalAchievement(
+      widget.goal,
+      months: isYearly ? monthlyGoals : null,
+      tasks: isYearly ? null : tasks,
+      preferMonthTotals: isYearly,
+    );
+    // Result chip only once all tasks are finished.
+    final allTasksDone =
+        taskCounts.total > 0 && taskCounts.done >= taskCounts.total;
 
     return GestureDetector(
       onLongPress: _showGoalDialog,
@@ -1567,8 +1594,10 @@ class _GoalCardState extends State<GoalCard> {
           color: WebTheme.surfaceOf(context),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: WebTheme.lineOf(context),
-            width: 1.2,
+            color: isOverdueItem(widget.goal)
+                ? const Color(0xFFDC2626)
+                : WebTheme.lineOf(context),
+            width: isOverdueItem(widget.goal) ? 1.6 : 1.2,
           ),
         ),
         child: Column(
@@ -1612,7 +1641,10 @@ class _GoalCardState extends State<GoalCard> {
                                   widget.goal["title"] ?? "",
                                   style: Theme.of(
                                     context,
-                                  ).textTheme.displaySmall,
+                                  ).textTheme.displaySmall?.copyWith(
+                                    fontSize: 13,
+                                  ),
+                                  maxLines: 3,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -1645,33 +1677,22 @@ class _GoalCardState extends State<GoalCard> {
                               ],
                             ),
                           const SizedBox(height: 10),
-                          Row(
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 2,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  "Progress",
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.headlineSmall,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: LinearProgressIndicator(
-                                    minHeight: 8,
-                                    value: shownProgress / 100,
-                                    backgroundColor: Colors.grey.shade300,
-                                    color: getProgressColor(shownProgress),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
                               Text(
-                                "$shownProgress%",
+                                "Tasks completed",
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineSmall,
+                              ),
+                              Text(
+                                taskCounts.total > 0
+                                    ? "${taskCounts.done} of ${taskCounts.total} tasks · $shownProgress%"
+                                    : "$shownProgress%",
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   color: getProgressColor(shownProgress),
@@ -1679,14 +1700,40 @@ class _GoalCardState extends State<GoalCard> {
                               ),
                             ],
                           ),
-                          if (quantity != null) ...[
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              minHeight: 8,
+                              value: (shownProgress / 100).clamp(0.0, 1.0),
+                              backgroundColor: Colors.grey.shade300,
+                              color: getProgressColor(shownProgress),
+                            ),
+                          ),
+                          if (achievement != null) ...[
                             const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Text(
+                                  "Target achieved",
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.headlineSmall,
+                                ),
+                                const SizedBox(width: 8),
+                                if (allTasksDone)
+                                  AchievementChip(achievement: achievement),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          if (quantity != null) ...[
                             _quantityStrip(quantity),
                           ],
-                          if (quantity == null &&
-                              PercentPerformance.read(widget.goal).isPercent) ...[
-                            const SizedBox(height: 12),
-                            _percentStrip(),
+                          if (quantity == null && achievement != null) ...[
+                            _percentBar(achievement),
+                            const SizedBox(height: 8),
+                            _percentStrip(achievement),
                           ],
                           const SizedBox(height: 12),
                           Column(
@@ -1709,10 +1756,16 @@ class _GoalCardState extends State<GoalCard> {
                                     widget.goal["priority"] ?? "",
                                     priorityColor,
                                   ),
+                                  if (isOverdueItem(widget.goal))
+                                    _badge(
+                                      "Overdue",
+                                      const Color(0xFFDC2626),
+                                    ),
                                 ],
                               ),
                               const SizedBox(height: 12),
                               Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Icon(Icons.person, size: 16),
                                   const SizedBox(width: 4),
@@ -1722,9 +1775,14 @@ class _GoalCardState extends State<GoalCard> {
                                       style: Theme.of(
                                         context,
                                       ).textTheme.labelMedium,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                   const Icon(Icons.person_outline, size: 16),
                                   const SizedBox(width: 4),
                                   Expanded(
@@ -1733,8 +1791,6 @@ class _GoalCardState extends State<GoalCard> {
                                       style: Theme.of(
                                         context,
                                       ).textTheme.labelMedium,
-                                      maxLines: isYearly ? 3 : 1,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
                                 ],
@@ -1808,54 +1864,136 @@ class _GoalCardState extends State<GoalCard> {
     );
   }
 
-  Widget _percentStrip() {
+  /// Bar of the goal's achieved % (sum of its tasks) against the target.
+  /// The tick marks the target. For a Decrease goal, going past the tick
+  /// turns the bar red (loss).
+  Widget _percentBar(GoalAchievement achievement) {
     final info = PercentPerformance.read(widget.goal);
-    var achieved = info.achieved;
-    if (achieved == null) {
-      // Yearly goal: average of its monthly goals' achieved %.
-      final values = _monthlyGoalsOf(widget.goal)
-          .map((m) => PercentPerformance.read(m).achieved)
-          .whereType<double>()
-          .toList();
-      if (values.isNotEmpty) {
-        achieved = values.reduce((a, b) => a + b) / values.length;
-      }
-    }
-    final result = achieved == null
-        ? null
-        : PercentPerformance.result(
-            direction: info.direction,
-            target: info.target,
-            achieved: achieved,
-          );
-    return Row(
+    final achieved = _percentAchievedOf(info) ?? 0;
+    final target = info.target ?? 0;
+    final scale = achieved > target ? achieved : target;
+    final fill = scale <= 0 ? 0.0 : (achieved / scale).clamp(0.0, 1.0);
+    final tick = scale <= 0 ? 1.0 : (target / scale).clamp(0.0, 1.0);
+    final color = achievement.result == null
+        ? WebTheme.brandOf(context)
+        : achievement.resultColor;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: _qtyText(
-            PercentPerformance.isDecrease(info.direction)
-                ? "Target (decrease)"
-                : "Target (increase)",
-            PercentPerformance.format(info.target),
+        Text(
+          "${PercentPerformance.format(achieved)} of "
+          "${PercentPerformance.format(info.target)} target",
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: color,
           ),
         ),
-        Expanded(
-          child: _qtyText(
-            "Achieved %",
-            PercentPerformance.format(achieved),
-            valueColor:
-                result == null ? null : PercentPerformance.resultColor(result),
-          ),
-        ),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: PercentResultChip(result: result),
-          ),
+        const SizedBox(height: 6),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            return SizedBox(
+              height: 12,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    top: 2,
+                    bottom: 2,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: fill,
+                        backgroundColor: Colors.grey.shade300,
+                        color: color,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: (width * tick - 1).clamp(0.0, width - 2),
+                    top: 0,
+                    bottom: 0,
+                    child: Container(width: 2, color: Colors.black87),
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       ],
     );
   }
 
+  Widget _percentStrip(GoalAchievement achievement) {
+    final info = PercentPerformance.read(widget.goal);
+    final achieved = _percentAchievedOf(info);
+    final color = achievement.result == null
+        ? null
+        : achievement.resultColor;
+    return _figureRow([
+      _qtyText(
+        PercentPerformance.isDecrease(info.direction)
+            ? "Target (decrease)"
+            : "Target (increase)",
+        PercentPerformance.format(info.target),
+      ),
+      _qtyText(
+        "Achieved %",
+        PercentPerformance.format(achieved),
+        valueColor: color,
+      ),
+      _qtyText(
+        achievement.betterBy != null || achievement.overBy != null
+            ? "Result"
+            : "Target achieved %",
+        achievement.result == null ? "-" : achievementText(achievement),
+        valueColor: color,
+      ),
+    ]);
+  }
+
+  /// Figures side by side when there is room, otherwise two per line,
+  /// so labels are never squeezed or hidden in a narrow board column.
+  Widget _figureRow(List<Widget> items) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final columns = constraints.maxWidth >= 420 ? items.length : 2;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 8,
+          children: [
+            for (final item in items) SizedBox(width: width, child: item),
+          ],
+        );
+      },
+    );
+  }
+
+  double? _percentAchievedOf(
+    ({
+      bool isPercent,
+      double? target,
+      String? direction,
+      double? achieved,
+      String? result,
+    }) info,
+  ) {
+    var achieved = info.achieved;
+    if (achieved == null) {
+      // Yearly goal: sum of its monthly goals' achieved %.
+      final values = _monthlyGoalsOf(widget.goal)
+          .map((m) => PercentPerformance.read(m).achieved)
+          .whereType<double>()
+          .toList();
+      if (values.isNotEmpty) {
+        achieved = values.reduce((a, b) => a + b);
+      }
+    }
+    return achieved;
+  }
   Widget _quantityStrip(GoalQuantityView quantity) {
     final percentColor = quantity.percent >= 100
         ? const Color(0xFF1B7A3A)
@@ -1863,28 +2001,22 @@ class _GoalCardState extends State<GoalCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(child: _qtyFigure("Target", quantity.target)),
-            Expanded(child: _qtyFigure("Achieved", quantity.done)),
-            Expanded(
-              child: quantity.extra > 0
-                  ? _qtyFigure(
-                      "Extra",
-                      quantity.extra,
-                      valueColor: const Color(0xFF1B7A3A),
-                    )
-                  : _qtyFigure("Pending", quantity.pending),
-            ),
-            Expanded(
-              child: _qtyText(
-                "Achieved %",
-                formatQuantityPercent(quantity.percent),
-                valueColor: percentColor,
-              ),
-            ),
-          ],
-        ),
+        _figureRow([
+          _qtyFigure("Target", quantity.target),
+          _qtyFigure("Achieved", quantity.done),
+          quantity.extra > 0
+              ? _qtyFigure(
+                  "Extra",
+                  quantity.extra,
+                  valueColor: const Color(0xFF1B7A3A),
+                )
+              : _qtyFigure("Pending", quantity.pending),
+          _qtyText(
+            "Achieved %",
+            formatQuantityPercent(quantity.percent),
+            valueColor: percentColor,
+          ),
+        ]),
         if (quantity.extra > 0) ...[
           const SizedBox(height: 4),
           Text(

@@ -16,6 +16,9 @@ import 'package:staff_work_track/services/admin_service.dart';
 import 'package:staff_work_track/services/auth_service.dart';
 import 'package:staff_work_track/utils/app_helper.dart';
 import 'package:staff_work_track/utils/goal_quantity.dart';
+import 'package:staff_work_track/utils/overdue.dart';
+import 'package:staff_work_track/common/filter_model.dart';
+import 'package:staff_work_track/widgets/adaptive_goal_cards.dart';
 import 'package:staff_work_track/widgets/StatCard.dart';
 
 class Mywork extends StatefulWidget {
@@ -27,6 +30,9 @@ class Mywork extends StatefulWidget {
 
 class _MyworkState extends State<Mywork> {
   int _goalsRefreshKey = 0;
+  int _tab = 0;
+  String? _priority;
+  bool _overdueOnly = false;
   final Map<String, String> _taskStatus = {};
   int? adminId;
   bool isLoading = true;
@@ -156,11 +162,6 @@ class _MyworkState extends State<Mywork> {
       return _mobilePage();
     }
 
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide(color: WebTheme.lineOf(context)),
-    );
-
     return Stack(
       children: [
         Padding(
@@ -200,65 +201,41 @@ class _MyworkState extends State<Mywork> {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Flexible(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          _goalTypeChip('All'),
-                          _goalTypeChip('Yearly'),
-                          _goalTypeChip('Monthly'),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: searchController,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: 'Search',
-                        hintStyle: TextStyle(
-                          fontSize: 13,
-                          color: WebTheme.mutedOf(context),
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search,
-                          size: 18,
-                          color: WebTheme.mutedOf(context),
-                        ),
-                        filled: true,
-                        fillColor: WebTheme.surfaceOf(context),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        border: border,
-                        enabledBorder: border,
-                        focusedBorder: border.copyWith(
-                          borderSide: BorderSide(color: WebTheme.brandOf(context)),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+              _webFilterBar(),
               const SizedBox(height: 14),
               Expanded(
-                child: _WorkBoard(
-                  key: ValueKey(_goalsRefreshKey),
-                  adminId: adminId!,
-                  goalType: _goalType,
-                  searchQuery: searchController.text,
-                  statusOf: _statusOf,
-                  onTaskStatus: _onTaskStatus,
-                  onDelete: (msg, isError) {
-                    showTopMessage(msg, isError: isError);
-                  },
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: WebTheme.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: WebTheme.lineOf(context)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _tab == 0
+                      ? Allgoals(
+                          key: ValueKey('goals-$_goalsRefreshKey'),
+                          searchQuery: searchController.text,
+                          goalType: _goalType,
+                          onlyMine: true,
+                          overdueOnly: _overdueOnly,
+                          filter: _priority == null
+                              ? null
+                              : TaskFilterModel(priority: _priority),
+                          onDelete: (msg, isError) {
+                            showTopMessage(msg, isError: isError);
+                          },
+                        )
+                      : _TaskBoard(
+                          key: ValueKey('tasks-$_goalsRefreshKey'),
+                          adminId: adminId!,
+                          searchQuery: searchController.text,
+                          priority: _priority,
+                          overdueOnly: _overdueOnly,
+                          statusOf: _statusOf,
+                          onTaskStatus: _onTaskStatus,
+                        ),
                 ),
               ),
             ],
@@ -280,6 +257,178 @@ class _MyworkState extends State<Mywork> {
     );
   }
 
+  Widget _pill(
+    String label,
+    bool selected,
+    VoidCallback onTap, {
+    IconData? icon,
+    Color? activeColor,
+    double fontSize = 12,
+  }) {
+    final color = activeColor ?? WebTheme.brand;
+    return Material(
+      color: selected ? color : WebTheme.surfaceOf(context),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? color : WebTheme.lineOf(context),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 14,
+                  color: selected ? Colors.white : color,
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : WebTheme.inkOf(context),
+                  fontWeight: FontWeight.w700,
+                  fontSize: fontSize,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _webFilterBar() {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(10),
+      borderSide: BorderSide(color: WebTheme.lineOf(context)),
+    );
+    const red = Color(0xFFDC2626);
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _pill(
+          'Goals',
+          _tab == 0,
+          () => setState(() => _tab = 0),
+          icon: Icons.flag_outlined,
+          fontSize: 13,
+        ),
+        _pill(
+          'Tasks',
+          _tab == 1,
+          () => setState(() => _tab = 1),
+          icon: Icons.checklist_rounded,
+          fontSize: 13,
+        ),
+        Container(width: 1, height: 22, color: WebTheme.lineOf(context)),
+        if (_tab == 0)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _goalTypeChip('All'),
+              _goalTypeChip('Yearly'),
+              _goalTypeChip('Monthly'),
+            ],
+          ),
+        Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: WebTheme.surfaceOf(context),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: WebTheme.lineOf(context)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String?>(
+              value: _priority,
+              isDense: true,
+              hint: Text(
+                'Priority',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: WebTheme.inkOf(context),
+                ),
+              ),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: WebTheme.inkOf(context),
+              ),
+              items: const [
+                DropdownMenuItem<String?>(value: null, child: Text('All priority')),
+                DropdownMenuItem<String?>(value: 'High', child: Text('High')),
+                DropdownMenuItem<String?>(value: 'Medium', child: Text('Medium')),
+                DropdownMenuItem<String?>(value: 'Normal', child: Text('Normal')),
+              ],
+              onChanged: (value) => setState(() => _priority = value),
+            ),
+          ),
+        ),
+        _pill(
+          'Overdue only',
+          _overdueOnly,
+          () => setState(() => _overdueOnly = !_overdueOnly),
+          icon: Icons.warning_amber_rounded,
+          activeColor: red,
+        ),
+        if (_priority != null || _overdueOnly)
+          TextButton(
+            onPressed: () => setState(() {
+              _priority = null;
+              _overdueOnly = false;
+            }),
+            child: const Text('Clear'),
+          ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 220, maxWidth: 320),
+          child: SizedBox(
+            width: 280,
+            child: TextField(
+              controller: searchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: _tab == 0 ? 'Search goals' : 'Search tasks',
+                hintStyle: TextStyle(
+                  fontSize: 13,
+                  color: WebTheme.mutedOf(context),
+                ),
+                prefixIcon: Icon(
+                  Icons.search,
+                  size: 18,
+                  color: WebTheme.mutedOf(context),
+                ),
+                filled: true,
+                fillColor: WebTheme.surfaceOf(context),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                border: border,
+                enabledBorder: border,
+                focusedBorder: border.copyWith(
+                  borderSide: BorderSide(color: WebTheme.brandOf(context)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
   Widget _mobilePage() {
     return DefaultTabController(
       length: 4,
@@ -474,40 +623,33 @@ class _MyworkState extends State<Mywork> {
   }
 }
 
-class _BoardColumn {
-  final String title;
-  final List<Map<String, dynamic>> tasks;
-
-  const _BoardColumn({
-    required this.title,
-    required this.tasks,
-  });
-}
-
-class _WorkBoard extends StatefulWidget {
+class _TaskBoard extends StatefulWidget {
   final int adminId;
-  final String goalType;
   final String searchQuery;
+  final String? priority;
+  final bool overdueOnly;
   final String Function(Map task) statusOf;
   final Future<void> Function(Map<String, dynamic> task) onTaskStatus;
-  final void Function(String message, bool isError)? onDelete;
 
-  const _WorkBoard({
+  const _TaskBoard({
     super.key,
     required this.adminId,
-    required this.goalType,
     required this.searchQuery,
+    required this.priority,
+    required this.overdueOnly,
     required this.statusOf,
     required this.onTaskStatus,
-    this.onDelete,
   });
 
   @override
-  State<_WorkBoard> createState() => _WorkBoardState();
+  State<_TaskBoard> createState() => _TaskBoardState();
 }
 
-class _WorkBoardState extends State<_WorkBoard> {
+class _TaskBoardState extends State<_TaskBoard> {
   late Future<List<Map<String, dynamic>>> tasksFuture;
+  String _status = 'All';
+
+  static const _statuses = ['All', 'Pending', 'In Progress', 'Completed'];
 
   @override
   void initState() {
@@ -516,8 +658,7 @@ class _WorkBoardState extends State<_WorkBoard> {
   }
 
   String _bucket(Map<String, dynamic> task) {
-    final status = widget.statusOf(task);
-    switch (status) {
+    switch (widget.statusOf(task)) {
       case 'inprogress':
         return 'In Progress';
       case 'completed':
@@ -527,14 +668,59 @@ class _WorkBoardState extends State<_WorkBoard> {
     }
   }
 
-  bool _matchesSearch(Map<String, dynamic> task) {
+  bool _matches(Map<String, dynamic> task) {
     final query = widget.searchQuery.trim().toLowerCase();
-    if (query.isEmpty) return true;
-    final name = (task['task'] ?? task['Task'] ?? '').toString().toLowerCase();
-    final code = (task['taskCode'] ?? task['TaskCode'] ?? '')
-        .toString()
-        .toLowerCase();
-    return name.contains(query) || code.contains(query);
+    if (query.isNotEmpty) {
+      final name =
+          (task['task'] ?? task['Task'] ?? '').toString().toLowerCase();
+      final code = (task['taskCode'] ?? task['TaskCode'] ?? '')
+          .toString()
+          .toLowerCase();
+      if (!name.contains(query) && !code.contains(query)) return false;
+    }
+    final priority = widget.priority;
+    if (priority != null &&
+        (task['priority'] ?? task['Priority'] ?? '').toString().toLowerCase() !=
+            priority.toLowerCase()) {
+      return false;
+    }
+    if (widget.overdueOnly &&
+        !isOverdueItem(
+          task,
+          statusOverride: widget.statusOf(task),
+        )) {
+      return false;
+    }
+    return true;
+  }
+
+  Widget _statusChip(String label, int count) {
+    final selected = _status == label;
+    return Material(
+      color: selected ? WebTheme.brand : WebTheme.surfaceOf(context),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => setState(() => _status = label),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? WebTheme.brand : WebTheme.lineOf(context),
+            ),
+          ),
+          child: Text(
+            '$label  $count',
+            style: TextStyle(
+              color: selected ? Colors.white : WebTheme.inkOf(context),
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -542,196 +728,80 @@ class _WorkBoardState extends State<_WorkBoard> {
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: tasksFuture,
       builder: (context, snapshot) {
-        final waiting = snapshot.connectionState == ConnectionState.waiting;
-        final failed = snapshot.hasError;
-        final columns = waiting || failed
-            ? _columns(const [])
-            : _columns(snapshot.data ?? []);
-        final sections = <Widget>[
-          _goalColumn(context),
-          for (var i = 0; i < columns.length; i++)
-            _taskColumn(
-              context,
-              columns[i],
-              waiting: waiting,
-              failed: failed && i == 0,
-            ),
-        ];
-        return Container(
-          width: double.infinity,
-          height: double.infinity,
-          decoration: BoxDecoration(
-            color: WebTheme.surfaceOf(context),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: WebTheme.lineOf(context)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < sections.length; i++) ...[
-                if (i > 0)
-                  VerticalDivider(
-                    width: 1,
-                    thickness: 1,
-                    color: WebTheme.lineOf(context),
-                  ),
-                sections[i],
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: RotatingFlower(size: 28));
+        }
+        if (snapshot.hasError) {
+          return const AppLoadError();
+        }
+
+        final filtered = (snapshot.data ?? []).where(_matches).toList();
+        final counts = <String, int>{
+          'All': filtered.length,
+          'Pending': 0,
+          'In Progress': 0,
+          'Completed': 0,
+        };
+        for (final task in filtered) {
+          counts[_bucket(task)] = (counts[_bucket(task)] ?? 0) + 1;
+        }
+        final shown = _status == 'All'
+            ? filtered
+            : filtered.where((task) => _bucket(task) == _status).toList();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final status in _statuses)
+                  _statusChip(status, counts[status] ?? 0),
               ],
-            ],
-          ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: shown.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No tasks',
+                        style: TextStyle(
+                          color: WebTheme.mutedOf(context),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    )
+                  : AdaptiveGoalCards(
+                      itemCount: shown.length,
+                      itemBuilder: (context, index) {
+                        final task = shown[index];
+                        return Taskstatus(
+                          task: task,
+                          onStatusSaved: (task) async {
+                            await widget.onTaskStatus(task);
+                            if (mounted) setState(() {});
+                          },
+                          onTap: () {
+                            final code = (task['taskCode'] ??
+                                    task['TaskCode'] ??
+                                    '')
+                                .toString();
+                            if (code.isEmpty) return;
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => TaskDetails(taskCode: code),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
         );
       },
-    );
-  }
-
-  List<_BoardColumn> _columns(List<Map<String, dynamic>> source) {
-    final grouped = <String, List<Map<String, dynamic>>>{
-      'Pending': [],
-      'In Progress': [],
-      'Completed': [],
-    };
-    for (final task in source.where(_matchesSearch)) {
-      grouped[_bucket(task)]!.add(task);
-    }
-    return [
-      _BoardColumn(
-        title: 'Pending',
-        tasks: grouped['Pending']!,
-      ),
-      _BoardColumn(
-        title: 'In Progress',
-        tasks: grouped['In Progress']!,
-      ),
-      _BoardColumn(
-        title: 'Completed',
-        tasks: grouped['Completed']!,
-      ),
-    ];
-  }
-
-  Widget _goalColumn(BuildContext context) {
-    return _columnShell(
-      title: 'All',
-      accent: WebTheme.brand,
-      countLabel: '',
-      child: Allgoals(
-        searchQuery: widget.searchQuery,
-        goalType: widget.goalType,
-        onlyMine: true,
-        boardStyle: true,
-        onDelete: widget.onDelete,
-      ),
-    );
-  }
-
-  Widget _taskColumn(
-    BuildContext context,
-    _BoardColumn column, {
-    required bool waiting,
-    required bool failed,
-  }) {
-    final Widget body;
-    if (waiting) {
-      body = const Center(child: RotatingFlower(size: 28));
-    } else if (failed) {
-      body = const AppLoadError();
-    } else if (column.tasks.isEmpty) {
-      body = Center(
-        child: Text(
-          'No tasks',
-          style: TextStyle(
-            color: WebTheme.mutedOf(context),
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      );
-    } else {
-      body = ListView.builder(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
-              itemCount: column.tasks.length,
-              itemBuilder: (context, index) {
-                final task = column.tasks[index];
-                return Taskstatus(
-                  task: task,
-                  onStatusSaved: (task) async {
-                    widget.onTaskStatus(task);
-                  },
-                  onTap: () {
-                    final code =
-                        (task['taskCode'] ?? task['TaskCode'] ?? '').toString();
-                    if (code.isEmpty) return;
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TaskDetails(taskCode: code),
-                      ),
-                    );
-                  },
-                );
-              },
-            );
-    }
-    return _columnShell(
-      title: column.title,
-      accent: WebTheme.brand,
-      countLabel: waiting ? '' : '${column.tasks.length}',
-      child: body,
-    );
-  }
-
-  Widget _columnShell({
-    required String title,
-    required Color accent,
-    required String countLabel,
-    required Widget child,
-  }) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: accent,
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-                if (countLabel.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.22),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      countLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Expanded(child: child),
-        ],
-      ),
     );
   }
 }

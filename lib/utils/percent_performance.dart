@@ -49,12 +49,15 @@ class PercentPerformance {
     return '$dir target ${format(target)}';
   }
 
-  static String resultLabel(String? result) {
+  /// Decrease goals read as Within target / Loss: staying at or below the
+  /// target is good, going above it is a loss for the company.
+  static String resultLabel(String? result, {dynamic direction}) {
+    final decrease = isDecrease(direction);
     switch (result) {
       case 'positive':
-        return 'Positive';
+        return decrease ? 'Within target' : 'Positive';
       case 'negative':
-        return 'Negative';
+        return decrease ? 'Loss' : 'Negative';
       default:
         return '';
     }
@@ -97,7 +100,8 @@ class PercentPerformance {
 /// Small Positive / Negative chip.
 class PercentResultChip extends StatelessWidget {
   final String? result;
-  const PercentResultChip({super.key, required this.result});
+  final dynamic direction;
+  const PercentResultChip({super.key, required this.result, this.direction});
 
   @override
   Widget build(BuildContext context) {
@@ -111,7 +115,7 @@ class PercentResultChip extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.4)),
       ),
       child: Text(
-        PercentPerformance.resultLabel(result),
+        PercentPerformance.resultLabel(result, direction: direction),
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w800,
@@ -175,7 +179,7 @@ class _AchievedPercentDialogState extends State<_AchievedPercentDialog> {
           children: [
             Text(
               '${PercentPerformance.targetLabel(widget.direction, widget.target)}. '
-              'Enter the percentage you achieved.',
+              '${PercentPerformance.isDecrease(widget.direction) ? 'Enter the percentage you achieved. Above the target is a loss.' : 'Enter the percentage you achieved.'}',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -199,7 +203,7 @@ class _AchievedPercentDialogState extends State<_AchievedPercentDialog> {
                     'Achieved ${PercentPerformance.format(entered)}  ',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  PercentResultChip(result: result),
+                  PercentResultChip(result: result, direction: widget.direction),
                 ],
               ),
             ],

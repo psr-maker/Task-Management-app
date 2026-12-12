@@ -610,7 +610,7 @@ class _TaskDetailsState extends State<TaskDetails> {
             if (task!.achievedPercent != null)
               _webLine(
                 'Achieved %',
-                "${PercentPerformance.format(task!.achievedPercent)} (${PercentPerformance.resultLabel(task!.percentResult ?? PercentPerformance.result(direction: task!.percentDirection, target: task!.targetPercent, achieved: task!.achievedPercent))})",
+                "${PercentPerformance.format(task!.achievedPercent)} (${PercentPerformance.resultLabel(task!.percentResult ?? PercentPerformance.result(direction: task!.percentDirection, target: task!.targetPercent, achieved: task!.achievedPercent), direction: task!.percentDirection)})",
               ),
           ],
           _webLine('Assigned by', AppHelpers.extractName(task!.assignedBy)),
@@ -1105,7 +1105,7 @@ class _TaskDetailsState extends State<TaskDetails> {
             "Achieved %",
             task!.achievedPercent == null
                 ? "-"
-                : "${PercentPerformance.format(task!.achievedPercent)} ${PercentPerformance.resultLabel(result)}",
+                : "${PercentPerformance.format(task!.achievedPercent)} ${PercentPerformance.resultLabel(result, direction: task!.percentDirection)}",
           ),
         ),
       ],

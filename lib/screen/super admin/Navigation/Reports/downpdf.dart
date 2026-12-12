@@ -363,7 +363,7 @@ class EmployeeReportPdfGenerator {
                   _buildCell("Priority", boldFont),
                   _buildCell("Due Date", boldFont),
                   _buildCell("Completed Date", boldFont),
-                  _buildCell("Progress", boldFont),
+                  _buildCell("Tasks completed %", boldFont),
                   _buildCell("Points", boldFont),
                   _buildCell("Overdue", boldFont),
                 ],
