@@ -919,7 +919,7 @@ class _CreateTaskPageState extends State<Createtask> {
       startTime: startTime != null ? formatTimeOfDay(startTime!) : null,
       endTime: endTime != null ? formatTimeOfDay(endTime!) : null,
       assignedToIds: _taskAssignedIds.toList(),
-      quantitySplits: _allowSubtasks ? const [] : quantitySplits,
+      quantitySplits: quantitySplits,
       allowSubtasks: _allowSubtasks,
     );
 
@@ -1739,7 +1739,7 @@ class _CreateTaskPageState extends State<Createtask> {
             }),
           ),
         ),
-        if (selectedPerformanceType == 'Qty' && !_allowSubtasks) ...[
+        if (selectedPerformanceType == 'Qty') ...[
           _webBox('Quantity', _webText(quantityController, 'Quantity', keyboard: TextInputType.number, formatters: [FilteringTextInputFormatter.digitsOnly], onChanged: (_) => setState(() {}))),
           const SizedBox(height: 6),
           _quantitySplitSection(),
@@ -1763,14 +1763,7 @@ class _CreateTaskPageState extends State<Createtask> {
             ),
           ),
           value: _allowSubtasks,
-          onChanged: (v) => setState(() {
-            _allowSubtasks = v;
-            if (v) {
-              selectedPerformanceType = 'Default';
-              quantityController.clear();
-              _quantityShares.clear();
-            }
-          }),
+          onChanged: (v) => setState(() => _allowSubtasks = v),
         ),
         const SizedBox(height: 4),
         _webStaff(
@@ -2078,7 +2071,7 @@ class _CreateTaskPageState extends State<Createtask> {
             ),
           ),
         ),
-        if (selectedPerformanceType == "Qty" && !_allowSubtasks) ...[
+        if (selectedPerformanceType == "Qty") ...[
           const SizedBox(height: 20),
           CustomFormWidgets.label(context, "Qty"),
           const SizedBox(height: 8),
@@ -2104,14 +2097,7 @@ class _CreateTaskPageState extends State<Createtask> {
             'Assignees add dated subtasks; complete main task manually after all subtasks are done.',
           ),
           value: _allowSubtasks,
-          onChanged: (v) => setState(() {
-            _allowSubtasks = v;
-            if (v) {
-              selectedPerformanceType = 'Default';
-              quantityController.clear();
-              _quantityShares.clear();
-            }
-          }),
+          onChanged: (v) => setState(() => _allowSubtasks = v),
         ),
 
         const SizedBox(height: 20),

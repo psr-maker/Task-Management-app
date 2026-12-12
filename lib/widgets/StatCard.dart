@@ -1725,9 +1725,35 @@ class _GoalCardState extends State<GoalCard> {
           children: [
             Expanded(child: _qtyFigure("Target", quantity.target)),
             Expanded(child: _qtyFigure("Achieved", quantity.done)),
-            Expanded(child: _qtyFigure("Pending", quantity.pending)),
+            Expanded(
+              child: quantity.extra > 0
+                  ? _qtyFigure(
+                      "Extra",
+                      quantity.extra,
+                      valueColor: const Color(0xFF1B7A3A),
+                    )
+                  : _qtyFigure("Pending", quantity.pending),
+            ),
+            Expanded(
+              child: _qtyText(
+                "Achieved %",
+                formatQuantityPercent(quantity.percent),
+                valueColor: percentColor,
+              ),
+            ),
           ],
         ),
+        if (quantity.extra > 0) ...[
+          const SizedBox(height: 4),
+          Text(
+            "Target ${formatGoalQty(quantity.target)}, achieved ${formatGoalQty(quantity.done)}: ${formatGoalQty(quantity.extra)} extra (+${quantity.extraPercent}%)",
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1B7A3A),
+            ),
+          ),
+        ],
         const SizedBox(height: 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(6),

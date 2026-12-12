@@ -18,6 +18,12 @@ class GoalQuantityView {
   }
 
   int get percent => quantityPercent(done, target);
+
+  /// Quantity achieved above the target (0 when target not reached).
+  int get extra => done > target ? done - target : 0;
+
+  /// Percent above 100 (e.g. 120% achieved => 20% extra).
+  int get extraPercent => percent > 100 ? percent - 100 : 0;
 }
 
 int? readGoalInt(Map goal, List<String> keys) {

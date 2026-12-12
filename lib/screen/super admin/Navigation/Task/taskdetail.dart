@@ -1078,7 +1078,14 @@ class _TaskDetailsState extends State<TaskDetails> {
           children: [
             _quantityFigure("Target", formatGoalQty(target)),
             _quantityFigure("Achieved", formatGoalQty(done)),
-            _quantityFigure("Pending", formatGoalQty(pending)),
+            if (done > target)
+              _quantityFigure(
+                "Extra",
+                formatGoalQty(done - target),
+                const Color(0xFF1B7A3A),
+              )
+            else
+              _quantityFigure("Pending", formatGoalQty(pending)),
             _quantityFigure(
               "Percent",
               formatQuantityPercent(percent),
@@ -1086,6 +1093,17 @@ class _TaskDetailsState extends State<TaskDetails> {
             ),
           ],
         ),
+        if (done > target) ...[
+          const SizedBox(height: 6),
+          Text(
+            "${formatGoalQty(done - target)} extra over target (+${percent - 100}%)",
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1B7A3A),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
