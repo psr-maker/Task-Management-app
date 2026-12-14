@@ -422,6 +422,25 @@ class _TaskCardState extends State<Taskstatus> {
     _ensureCompletedQuantity();
   }
 
+  /// Tasks listed inside a goal come with fewer fields than the main task
+  /// list, so fill in the performance fields the card needs. Percent values
+  /// are always refreshed so a completed task shows its saved result.
+  void _fillPerformanceFields(Map details) {
+    for (final key in const ['performanceType', 'quantity']) {
+      if (widget.task[key] == null && details[key] != null) {
+        widget.task[key] = details[key];
+      }
+    }
+    for (final key in const [
+      'targetPercent',
+      'percentDirection',
+      'achievedPercent',
+      'percentResult',
+    ]) {
+      if (details.containsKey(key)) widget.task[key] = details[key];
+    }
+  }
+
   Future<void> _loadQuantitySplits() async {
     if (widget.task["quantitySplits"] is List ||
         widget.task["QuantitySplits"] is List) {
@@ -438,6 +457,7 @@ class _TaskCardState extends State<Taskstatus> {
       if (people is List) widget.task["assignedTo"] = people;
       final done = readGoalInt(details, _completedQtyKeys);
       if (done != null) widget.task["completedQuantity"] = done;
+      _fillPerformanceFields(details);
       if (details.containsKey('allowSubtasks')) {
         widget.task['allowSubtasks'] = details['allowSubtasks'] == true;
       }
@@ -722,6 +742,7 @@ class _TaskCardState extends State<Taskstatus> {
       }
       final type = details["performanceType"] ?? details["PerformanceType"];
       if (type != null) widget.task["performanceType"] = type;
+      _fillPerformanceFields(details);
       final achieved = readGoalInt(details, _completedQtyKeys);
       if (achieved != null) {
         widget.task["completedQuantity"] = achieved;
@@ -743,6 +764,7 @@ class _TaskCardState extends State<Taskstatus> {
       if (splits is List) widget.task["quantitySplits"] = splits;
       final people = details["assignedTo"] ?? details["AssignedTo"];
       if (people is List) widget.task["assignedTo"] = people;
+      _fillPerformanceFields(details);
       _applyStoredStatus(details);
       final taskDone = readGoalInt(details, _completedQtyKeys);
       if (taskDone != null) widget.task["completedQuantity"] = taskDone;
@@ -812,7 +834,7 @@ class _TaskCardState extends State<Taskstatus> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 15,
+                      fontSize: 13,
                       fontWeight: FontWeight.bold,
                       color: WebTheme.inkOf(context),
                     ),
@@ -837,25 +859,47 @@ class _TaskCardState extends State<Taskstatus> {
                       builder: (context) {
                         final info = PercentPerformance.read(widget.task);
                         final done = isCompleted && info.achieved != null;
-                        return Wrap(
-                          spacing: 6,
-                          runSpacing: 2,
-                          crossAxisAlignment: WrapCrossAlignment.center,
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              done
-                                  ? "Achieved ${PercentPerformance.format(info.achieved)} of ${PercentPerformance.format(info.target)}"
-                                  : PercentPerformance.targetLabel(
-                                      info.direction,
-                                      info.target,
-                                    ),
+                              PercentPerformance.targetLabel(
+                                info.direction,
+                                info.target,
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: WebTheme.brandOf(context),
                               ),
                             ),
-                            if (done) PercentResultChip(result: info.result, direction: info.direction),
+                            if (isCompleted) ...[
+                              const SizedBox(height: 2),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 2,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    "Achieved ${PercentPerformance.format(info.achieved)}",
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: done
+                                          ? PercentPerformance.resultColor(
+                                              info.result,
+                                            )
+                                          : WebTheme.mutedOf(context),
+                                    ),
+                                  ),
+                                  if (done)
+                                    PercentResultChip(
+                                      result: info.result,
+                                      direction: info.direction,
+                                    ),
+                                ],
+                              ),
+                            ],
                           ],
                         );
                       },
@@ -1677,6 +1721,9 @@ class _GoalCardState extends State<GoalCard> {
                               ],
                             ),
                           const SizedBox(height: 10),
+                          // Percent goals show the achieved % bar below instead
+                          // of the task-count bar.
+                          if (achievement == null)
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1700,18 +1747,22 @@ class _GoalCardState extends State<GoalCard> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              minHeight: 8,
-                              value: (shownProgress / 100).clamp(0.0, 1.0),
-                              backgroundColor: Colors.grey.shade300,
-                              color: getProgressColor(shownProgress),
+                          if (achievement == null) ...[
+                            const SizedBox(height: 6),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                minHeight: 8,
+                                value: (shownProgress / 100).clamp(0.0, 1.0),
+                                backgroundColor: Colors.grey.shade300,
+                                color: getProgressColor(shownProgress),
+                              ),
                             ),
-                          ),
+                          ],
                           if (achievement != null) ...[
-                            const SizedBox(height: 12),
+                            SizedBox(
+                              height: 0,
+                            ),
                             Row(
                               children: [
                                 Text(
@@ -1729,9 +1780,29 @@ class _GoalCardState extends State<GoalCard> {
                           ],
                           if (quantity != null) ...[
                             _quantityStrip(quantity),
+                            if (taskCounts.total > 0) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                "${taskCounts.done} of ${taskCounts.total} tasks completed",
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: WebTheme.mutedOf(context),
+                                ),
+                              ),
+                            ],
                           ],
                           if (quantity == null && achievement != null) ...[
                             _percentBar(achievement),
+                            if (taskCounts.total > 0) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                "${taskCounts.done} of ${taskCounts.total} tasks completed",
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: WebTheme.mutedOf(context),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 8),
                             _percentStrip(achievement),
                           ],
@@ -1774,7 +1845,7 @@ class _GoalCardState extends State<GoalCard> {
                                       "By : ${AppHelpers.extractName(createdBy)}",
                                       style: Theme.of(
                                         context,
-                                      ).textTheme.labelMedium,
+                                      ).textTheme.labelMedium?.copyWith(fontSize: 12),
                                     ),
                                   ),
                                 ],
@@ -1790,7 +1861,7 @@ class _GoalCardState extends State<GoalCard> {
                                       "To: $assignedTo",
                                       style: Theme.of(
                                         context,
-                                      ).textTheme.labelMedium,
+                                      ).textTheme.labelMedium?.copyWith(fontSize: 12),
                                     ),
                                   ),
                                 ],
@@ -1877,17 +1948,46 @@ class _GoalCardState extends State<GoalCard> {
     final color = achievement.result == null
         ? WebTheme.brandOf(context)
         : achievement.resultColor;
+    // Difference from the target: Decrease over = loss, under = saved.
+    final decrease = PercentPerformance.isDecrease(info.direction);
+    final difference = achieved - target;
+    final amount = PercentPerformance.format(difference.abs());
+    final differenceText = decrease
+        ? (difference > 0 ? "$amount over (loss)" : "$amount under target")
+        : (difference >= 0 ? "$amount extra" : "$amount to go");
+    final differenceColor = decrease
+        ? (difference > 0
+            ? const Color(0xFFB91C1C)
+            : const Color(0xFF1B7A3A))
+        : (difference >= 0
+            ? const Color(0xFF1B7A3A)
+            : const Color(0xFFB45309));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          "${PercentPerformance.format(achieved)} of "
-          "${PercentPerformance.format(info.target)} target",
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            color: color,
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 2,
+          children: [
+            Text(
+              "${PercentPerformance.format(achieved)} out of "
+              "${PercentPerformance.format(info.target)}",
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+            if (difference != 0)
+              Text(
+                differenceText,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: differenceColor,
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: 6),
         LayoutBuilder(
@@ -2001,6 +2101,25 @@ class _GoalCardState extends State<GoalCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          "${formatGoalQty(quantity.done)} of ${formatGoalQty(quantity.target)} · ${formatQuantityPercent(quantity.percent)}",
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            color: percentColor,
+          ),
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            minHeight: 8,
+            value: quantity.fraction,
+            backgroundColor: Colors.grey.shade300,
+            color: percentColor,
+          ),
+        ),
+        const SizedBox(height: 8),
         _figureRow([
           _qtyFigure("Target", quantity.target),
           _qtyFigure("Achieved", quantity.done),
@@ -2017,27 +2136,6 @@ class _GoalCardState extends State<GoalCard> {
             valueColor: percentColor,
           ),
         ]),
-        if (quantity.extra > 0) ...[
-          const SizedBox(height: 4),
-          Text(
-            "Target ${formatGoalQty(quantity.target)}, achieved ${formatGoalQty(quantity.done)}: ${formatGoalQty(quantity.extra)} extra (+${quantity.extraPercent}%)",
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1B7A3A),
-            ),
-          ),
-        ],
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            minHeight: 6,
-            value: quantity.fraction,
-            backgroundColor: Colors.grey.shade300,
-            color: percentColor,
-          ),
-        ),
       ],
     );
   }
@@ -2057,7 +2155,7 @@ class _GoalCardState extends State<GoalCard> {
         Text(
           value,
           style: TextStyle(
-            fontSize: 15,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: valueColor,
           ),

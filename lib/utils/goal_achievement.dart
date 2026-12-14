@@ -159,14 +159,14 @@ String achievementText(GoalAchievement a) {
     final text = value == value.roundToDouble()
         ? value.toStringAsFixed(0)
         : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
-    return '$text  over (loss)';
+    return '$text% over (loss)';
   }
   if (a.betterBy != null) {
     final value = a.betterBy!;
     final text = value == value.roundToDouble()
         ? value.toStringAsFixed(0)
         : value.toStringAsFixed(2).replaceFirst(RegExp(r'0+$'), '');
-    return '$text ${value == 1 ? 'point' : 'points'} better';
+    return '$text% better';
   }
   final p = a.percent;
   if (p == null) return '-';
