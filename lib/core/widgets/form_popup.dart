@@ -14,7 +14,7 @@ Future<T?> openFormPage<T>(
 
   return showDialog<T>(
     context: context,
-    barrierDismissible: false,
+    barrierDismissible: true,
     builder: (dialogContext) {
       final size = MediaQuery.sizeOf(dialogContext);
       final tablet = AppLayout.isTablet(dialogContext);

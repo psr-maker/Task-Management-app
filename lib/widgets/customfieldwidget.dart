@@ -80,6 +80,75 @@ class CustomFormWidgets {
     );
   }
 
+  /// Readable text for the performance type values sent to the API.
+  static const Map<String, String> performanceLabels = {
+    "Default": "Default - completion only",
+    "Qty": "Qty - target quantity",
+    "Percent": "Percent - target percentage",
+  };
+
+  /// Colour used by the priority chips.
+  static const Map<String, Color> priorityColors = {
+    "Normal": Color(0xFF1B7A3A),
+    "Medium": Color(0xFFB45309),
+    "High": Color(0xFFB91C1C),
+  };
+
+  // ---------- Chip choice (Normal / Medium / High, Increase / Decrease) ----------
+  static Widget choiceChips({
+    required BuildContext context,
+    required String? value,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+    Map<String, Color>? colors,
+    Map<String, String>? labels,
+  }) {
+    final accent = WebTheme.brandOf(context);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final item in items)
+          Builder(
+            builder: (context) {
+              final selected = item == value;
+              final color = colors?[item] ?? accent;
+              return Material(
+                color: selected ? color : WebTheme.surfaceOf(context),
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => onChanged(item),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: selected
+                            ? color
+                            : color.withValues(alpha: 0.5),
+                      ),
+                    ),
+                    child: Text(
+                      labels?[item] ?? item,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: selected ? Colors.white : color,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
   // ---------- Dropdown ----------
   static Widget dropdown({
     required BuildContext context,
@@ -87,7 +156,20 @@ class CustomFormWidgets {
     required List<String> items,
     required ValueChanged<String?> onChanged,
     String hint = "Select",
+    Map<String, String>? labels,
+    bool chips = false,
+    Map<String, Color>? colors,
   }) {
+    if (chips) {
+      return choiceChips(
+        context: context,
+        value: value,
+        items: items,
+        onChanged: onChanged,
+        colors: colors ?? (items.contains("High") ? priorityColors : null),
+        labels: labels,
+      );
+    }
     final ink = WebTheme.inkOf(context);
     final accent = WebTheme.brandOf(context);
     return Container(
@@ -121,7 +203,7 @@ class CustomFormWidgets {
               return Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  item,
+                  labels?[item] ?? item,
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
@@ -136,7 +218,7 @@ class CustomFormWidgets {
                 (item) => DropdownMenuItem(
                   value: item,
                   child: Text(
-                    item,
+                    labels?[item] ?? item,
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,

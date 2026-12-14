@@ -339,6 +339,12 @@ class _TaskDetailsState extends State<TaskDetails> {
                 ),
                 const SizedBox(height: 15),
 
+                if (_goal != null) ...[
+                  _goalPanel(),
+                  const SizedBox(height: 12),
+                ],
+                _performancePanel(),
+                const SizedBox(height: 12),
                 _infoCard(),
                 const SizedBox(height: 15),
 
@@ -498,11 +504,13 @@ class _TaskDetailsState extends State<TaskDetails> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                _webDetails(),
-                if (_hasQuantity) ...[
+                if (_goal != null) ...[
+                  _goalPanel(),
                   const SizedBox(height: 12),
-                  _quantityStrip(),
                 ],
+                _performancePanel(),
+                const SizedBox(height: 12),
+                _webDetails(),
                 if (_showShareList) ...[
                   const SizedBox(height: 12),
                   _shareAssignments(),
@@ -599,20 +607,6 @@ class _TaskDetailsState extends State<TaskDetails> {
           _webLine('Start time', task!.startTime ?? '—'),
           _webLine('Due time', task!.endTime ?? '—'),
           _webLine('Performance', task!.performanceType),
-          if (_hasPercent) ...[
-            _webLine(
-              'Target %',
-              PercentPerformance.targetLabel(
-                task!.percentDirection,
-                task!.targetPercent,
-              ),
-            ),
-            if (task!.achievedPercent != null)
-              _webLine(
-                'Achieved %',
-                "${PercentPerformance.format(task!.achievedPercent)} (${PercentPerformance.resultLabel(task!.percentResult ?? PercentPerformance.result(direction: task!.percentDirection, target: task!.targetPercent, achieved: task!.achievedPercent), direction: task!.percentDirection)})",
-              ),
-          ],
           _webLine('Assigned by', AppHelpers.extractName(task!.assignedBy)),
           _webLine('Department', AppHelpers.extractName(task!.assignerDepartment)),
           if (groups.isNotEmpty) _webLine('Departments', groups),
@@ -774,14 +768,6 @@ class _TaskDetailsState extends State<TaskDetails> {
                     ),
                   ],
                 ),
-                if (_hasQuantity) ...[
-                  const SizedBox(height: 14),
-                  _quantityStrip(),
-                ],
-                if (_hasPercent) ...[
-                  const SizedBox(height: 14),
-                  _percentStrip(),
-                ],
                 if (_showShareList) ...[
                   const SizedBox(height: 14),
                   _shareAssignments(),
@@ -835,14 +821,6 @@ class _TaskDetailsState extends State<TaskDetails> {
             "Performance Type",
             task!.performanceType,
           ),
-          if (_hasQuantity) ...[
-            const SizedBox(height: 14),
-            _quantityStrip(),
-          ],
-          if (_hasPercent) ...[
-            const SizedBox(height: 14),
-            _percentStrip(),
-          ],
           if (_showShareList) ...[
             const SizedBox(height: 14),
             _shareAssignments(),
@@ -1080,35 +1058,307 @@ class _TaskDetailsState extends State<TaskDetails> {
       PercentPerformance.isPercentType(task!.performanceType) ||
       task!.targetPercent != null;
 
-  Widget _percentStrip() {
-    final result = task!.percentResult ??
-        PercentPerformance.result(
-          direction: task!.percentDirection,
-          target: task!.targetPercent,
-          achieved: task!.achievedPercent,
-        );
-    return Row(
-      children: [
-        Expanded(
-          child: _infoRow(
-            Icons.percent,
-            PercentPerformance.isDecrease(task!.percentDirection)
-                ? "Target (decrease)"
-                : "Target (increase)",
-            PercentPerformance.format(task!.targetPercent),
+  // ---------------------------------------------------------------------
+  // Goal this task belongs to
+  // ---------------------------------------------------------------------
+
+  Map<String, dynamic>? get _goal {
+    final raw = _rawTask['goal'];
+    if (raw is! Map) return null;
+    final goal = Map<String, dynamic>.from(raw);
+    final title = (goal['title'] ?? goal['Title'] ?? '').toString().trim();
+    return title.isEmpty ? null : goal;
+  }
+
+  Widget _chip(String text, Color color, {IconData? icon}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 12, color: color),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _panel({
+    required IconData icon,
+    required String title,
+    required Widget child,
+    Color? accent,
+  }) {
+    final color = accent ?? WebTheme.brand;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: WebTheme.surfaceOf(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border(
+          left: BorderSide(color: color, width: 4),
+          top: BorderSide(color: WebTheme.lineOf(context)),
+          right: BorderSide(color: WebTheme.lineOf(context)),
+          bottom: BorderSide(color: WebTheme.lineOf(context)),
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: _infoRow(
-            Icons.check_circle_outline,
-            "Achieved %",
-            task!.achievedPercent == null
-                ? "-"
-                : "${PercentPerformance.format(task!.achievedPercent)} ${PercentPerformance.resultLabel(result, direction: task!.percentDirection)}",
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          child,
+        ],
+      ),
+    );
+  }
+
+  /// Name, type, priority and due date of the goal this task belongs to.
+  Widget _goalPanel() {
+    final goal = _goal;
+    if (goal == null) return const SizedBox.shrink();
+    final title = (goal['title'] ?? goal['Title'] ?? '').toString();
+    final type = (goal['goalType'] ?? goal['GoalType'] ?? '').toString();
+    final priority = (goal['priority'] ?? goal['Priority'] ?? '').toString();
+    final status = (goal['status'] ?? goal['Status'] ?? '').toString();
+    final due = goal['dueDate'] ?? goal['DueDate'];
+    final start = goal['startDate'] ?? goal['StartDate'];
+    return _panel(
+      icon: Icons.flag_outlined,
+      title: 'GOAL',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: WebTheme.inkOf(context),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              if (type.isNotEmpty) _chip(type, WebTheme.brand),
+              if (priority.isNotEmpty)
+                _chip(priority, const Color(0xFFB45309), icon: Icons.flag),
+              if (status.isNotEmpty)
+                _chip(status, const Color(0xFF1B7A3A), icon: Icons.circle),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 20,
+            runSpacing: 6,
+            children: [
+              if (start != null)
+                _goalDate(Icons.calendar_today, 'Start', start),
+              if (due != null) _goalDate(Icons.event, 'Due', due),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _goalDate(IconData icon, String label, dynamic value) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: WebTheme.mutedOf(context)),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ${AppHelpers.formatDate(value)}',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: WebTheme.inkOf(context),
           ),
         ),
       ],
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // Performance panel, designed per task type (Default / Qty / Percent)
+  // ---------------------------------------------------------------------
+
+  Widget _performancePanel() {
+    if (_hasPercent) return _percentPanel();
+    if (_hasQuantity) {
+      return _panel(
+        icon: Icons.inventory_2_outlined,
+        title: 'QUANTITY TARGET',
+        child: _quantityStrip(),
+      );
+    }
+    return _panel(
+      icon: Icons.task_alt,
+      title: 'STANDARD TASK',
+      child: Text(
+        'No target. This task is measured by completion only.',
+        style: TextStyle(fontSize: 12, color: WebTheme.mutedOf(context)),
+      ),
+    );
+  }
+
+  Widget _percentPanel() {
+    final t = task!;
+    final decrease = PercentPerformance.isDecrease(t.percentDirection);
+    final target = t.targetPercent;
+    final achieved = t.achievedPercent;
+    final result = t.percentResult ??
+        PercentPerformance.result(
+          direction: t.percentDirection,
+          target: target,
+          achieved: achieved,
+        );
+    final color = achieved == null
+        ? WebTheme.brand
+        : PercentPerformance.resultColor(result);
+
+    String? differenceText;
+    if (achieved != null && target != null) {
+      final diff = achieved - target;
+      final amount = PercentPerformance.format(diff.abs());
+      differenceText = decrease
+          ? (diff > 0 ? '$amount over (loss)' : '$amount under target')
+          : (diff >= 0 ? '$amount extra' : '$amount to go');
+    }
+
+    final scale = (achieved ?? 0) > (target ?? 0)
+        ? (achieved ?? 0)
+        : (target ?? 0);
+    final fill = scale <= 0 ? 0.0 : ((achieved ?? 0) / scale).clamp(0.0, 1.0);
+    final tick = scale <= 0 ? 1.0 : ((target ?? 0) / scale).clamp(0.0, 1.0);
+
+    return _panel(
+      icon: decrease ? Icons.trending_down : Icons.trending_up,
+      title: decrease ? 'PERCENTAGE TARGET · DECREASE' : 'PERCENTAGE TARGET · INCREASE',
+      accent: color,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (achieved != null) ...[
+            Wrap(
+              spacing: 10,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '${PercentPerformance.format(achieved)} out of '
+                  '${PercentPerformance.format(target)}',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: color,
+                  ),
+                ),
+                if (differenceText != null)
+                  Text(
+                    differenceText,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: color,
+                    ),
+                  ),
+                PercentResultChip(result: result, direction: t.percentDirection),
+              ],
+            ),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return SizedBox(
+                  height: 14,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        top: 3,
+                        bottom: 3,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: fill,
+                            backgroundColor: Colors.grey.shade300,
+                            color: color,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: (width * tick - 1).clamp(0.0, width - 2),
+                        top: 0,
+                        bottom: 0,
+                        child: Container(width: 2, color: Colors.black87),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'The black line marks the target.',
+              style: TextStyle(fontSize: 11, color: WebTheme.mutedOf(context)),
+            ),
+          ] else ...[
+            Text(
+              'Target ${PercentPerformance.format(target)}',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                color: WebTheme.inkOf(context),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              decrease
+                  ? 'Stay at or below the target. Going above it is a loss.'
+                  : 'Reach at least the target.',
+              style: TextStyle(fontSize: 12, color: WebTheme.mutedOf(context)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'The achieved % is entered when the task is completed.',
+              style: TextStyle(fontSize: 12, color: WebTheme.mutedOf(context)),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

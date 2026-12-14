@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:staff_work_track/Models/getusers.dart';
@@ -1632,8 +1632,23 @@ class _CreateTaskPageState extends State<Createtask> {
   Widget _webDrop(
     String? value,
     List<String> items,
-    ValueChanged<String?> onChanged,
-  ) {
+    ValueChanged<String?> onChanged, {
+    bool chips = false,
+    Map<String, String>? labels,
+    String hint = 'Select',
+  }) {
+    if (chips) {
+      return CustomFormWidgets.choiceChips(
+        context: context,
+        value: value,
+        items: items,
+        onChanged: onChanged,
+        colors: items.contains('High')
+            ? CustomFormWidgets.priorityColors
+            : null,
+        labels: labels,
+      );
+    }
     return Container(
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1644,6 +1659,10 @@ class _CreateTaskPageState extends State<Createtask> {
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: items.contains(value) ? value : null,
+          hint: Text(
+            hint,
+            style: TextStyle(fontSize: 14, color: WebTheme.mutedOf(context)),
+          ),
           isExpanded: true,
           dropdownColor: WebTheme.surfaceOf(context),
           iconEnabledColor: WebTheme.brandOf(context),
@@ -1657,7 +1676,7 @@ class _CreateTaskPageState extends State<Createtask> {
                 (item) => DropdownMenuItem(
                   value: item,
                   child: Text(
-                    item,
+                    labels?[item] ?? item,
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -1711,14 +1730,14 @@ class _CreateTaskPageState extends State<Createtask> {
     return Column(
       children: [
         _webPair(
-          _webBox('Task name', _webText(nameController, 'Task name')),
+          _webBox('Task name', _webText(nameController, 'Enter task name')),
           _webBox('Goal', _goalSelectField()),
         ),
         Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: _webBox(
             'Description',
-            _webText(descriController, 'Description', lines: 3),
+            _webText(descriController, 'Enter task description', lines: 3),
           ),
         ),
         _webPair(
@@ -1726,7 +1745,7 @@ class _CreateTaskPageState extends State<Createtask> {
             'Start date',
             _webTapField(
               createdDateController,
-              'Start date',
+              'Select start date',
               Icons.calendar_today,
               () => _selectDate(context, createdDateController, true),
             ),
@@ -1735,7 +1754,7 @@ class _CreateTaskPageState extends State<Createtask> {
             'Due date',
             _webTapField(
               dueDateController,
-              'Due date',
+              'Select due date',
               Icons.calendar_today,
               () => _selectDate(context, dueDateController, false),
             ),
@@ -1746,7 +1765,7 @@ class _CreateTaskPageState extends State<Createtask> {
             'Start time',
             _webTapField(
               startTimeController,
-              'Optional',
+              'Select start time (optional)',
               Icons.access_time,
               () => _pickTime(isStart: true),
             ),
@@ -1755,7 +1774,7 @@ class _CreateTaskPageState extends State<Createtask> {
             'Due time',
             _webTapField(
               endTimeController,
-              'Optional',
+              'Select due time (optional)',
               Icons.access_time,
               () => _pickTime(isStart: false),
             ),
@@ -1763,7 +1782,7 @@ class _CreateTaskPageState extends State<Createtask> {
         ),
         _webPair(
           _webBox(
-            'Performance',
+            'Select performance type',
             _webDrop(selectedPerformanceType, const ['Default', 'Qty', 'Percent'], (v) {
               setState(() {
                 selectedPerformanceType = v ?? 'Default';
@@ -1775,33 +1794,33 @@ class _CreateTaskPageState extends State<Createtask> {
                   percentTargetController.clear();
                 }
               });
-            }),
+            }, labels: CustomFormWidgets.performanceLabels, hint: 'Select performance type'),
           ),
           _webBox(
-            'Priority',
+            'Select priority',
             _webDrop(selectedPriority, const ['Normal', 'Medium', 'High'], (v) {
               setState(() => selectedPriority = v);
-            }),
+            }, chips: true),
           ),
         ),
         if (selectedPerformanceType == 'Qty') ...[
-          _webBox('Quantity', _webText(quantityController, 'Quantity', keyboard: TextInputType.number, formatters: [FilteringTextInputFormatter.digitsOnly], onChanged: (_) => setState(() {}))),
+          _webBox('Target quantity', _webText(quantityController, 'Enter quantity', keyboard: TextInputType.number, formatters: [FilteringTextInputFormatter.digitsOnly], onChanged: (_) => setState(() {}))),
           const SizedBox(height: 6),
           _quantitySplitSection(),
         ],
         if (selectedPerformanceType == 'Percent')
           _webPair(
             _webBox(
-              'Direction',
+              'Should the percentage increase or decrease?',
               _webDrop(_percentDirection, const ['Increase', 'Decrease'], (v) {
                 setState(() => _percentDirection = v ?? 'Increase');
-              }),
+              }, chips: true),
             ),
             _webBox(
-              'Target %',
+              'Target percentage',
               _webText(
                 percentTargetController,
-                'e.g. 12',
+                'Enter target percentage, e.g. 12',
                 keyboard: const TextInputType.numberWithOptions(decimal: true),
                 formatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
@@ -1845,19 +1864,19 @@ class _CreateTaskPageState extends State<Createtask> {
       children: [
         _webPair(
           _webBox(
-            'Type',
+            'Goal type',
             _webDrop(_goalType, const ['Monthly', 'Yearly'], (v) {
               if (v != null) _setGoalType(v);
-            }),
+            }, chips: true),
           ),
-          _webBox('Title', _webText(goalTitleController, 'Goal title')),
+          _webBox('Goal title', _webText(goalTitleController, 'Enter goal title')),
         ),
         _webPair(
           _webBox(
             'Start date',
             _webTapField(
               goalStartController,
-              'Start date',
+              'Select start date',
               Icons.calendar_today,
               () => selectDate(context, goalStartController, true),
             ),
@@ -1866,7 +1885,7 @@ class _CreateTaskPageState extends State<Createtask> {
             'Due date',
             _webTapField(
               goalDueController,
-              'Due date',
+              'Select due date',
               Icons.calendar_today,
               () => selectDate(context, goalDueController, false),
             ),
@@ -1874,20 +1893,20 @@ class _CreateTaskPageState extends State<Createtask> {
         ),
         _webPair(
           _webBox(
-            'Priority',
+            'Select priority',
             _webDrop(selectedPriority, const ['Normal', 'Medium', 'High'], (v) {
               setState(() => selectedPriority = v);
-            }),
+            }, chips: true),
           ),
           _webBox(
-            'Performance',
+            'Select performance type',
             _webDrop(_goalPerformanceType, const ['Default', 'Qty', 'Percent'], (v) {
               setState(() {
                 _goalPerformanceType = v ?? 'Default';
                 if (_goalPerformanceType != 'Qty') goalQuantityController.clear();
                 if (_goalPerformanceType != 'Percent') goalPercentController.clear();
               });
-            }),
+            }, labels: CustomFormWidgets.performanceLabels, hint: 'Select performance type'),
           ),
         ),
         if (_goalPerformanceType == 'Qty')
@@ -1895,7 +1914,7 @@ class _CreateTaskPageState extends State<Createtask> {
             yearly ? 'Yearly target quantity' : 'Target quantity',
             _webText(
               goalQuantityController,
-              'Optional',
+              'Enter target quantity (optional)',
               keyboard: TextInputType.number,
               formatters: [FilteringTextInputFormatter.digitsOnly],
               onChanged: (_) => setState(() {}),
@@ -1904,16 +1923,16 @@ class _CreateTaskPageState extends State<Createtask> {
         if (_goalPerformanceType == 'Percent')
           _webPair(
             _webBox(
-              'Direction',
+              'Should the percentage increase or decrease?',
               _webDrop(_goalPercentDirection, const ['Increase', 'Decrease'], (v) {
                 setState(() => _goalPercentDirection = v ?? 'Increase');
-              }),
+              }, chips: true),
             ),
             _webBox(
-              'Target %',
+              'Target percentage',
               _webText(
                 goalPercentController,
-                'e.g. 12',
+                'Enter target percentage, e.g. 12',
                 keyboard: const TextInputType.numberWithOptions(decimal: true),
                 formatters: [
                   FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
@@ -2145,11 +2164,12 @@ class _CreateTaskPageState extends State<Createtask> {
         const SizedBox(height: 20),
         _row2(
           _labeled(
-            "Performance Type",
+            "Select performance type",
             CustomFormWidgets.dropdown(
               context: context,
               value: selectedPerformanceType,
               items: ["Default", "Qty", "Percent"],
+              labels: CustomFormWidgets.performanceLabels,
               onChanged: (v) => setState(() {
                 selectedPerformanceType = v ?? "Default";
                 if (selectedPerformanceType != "Qty") {
@@ -2160,23 +2180,24 @@ class _CreateTaskPageState extends State<Createtask> {
                   percentTargetController.clear();
                 }
               }),
-              hint: "Select Performance Type",
+              hint: "Select performance type",
             ),
           ),
           _labeled(
-            "Priority",
+            "Select priority",
             CustomFormWidgets.dropdown(
               context: context,
               value: selectedPriority,
               items: ["Normal", "Medium", "High"],
+          chips: true,
               onChanged: (v) => setState(() => selectedPriority = v),
-              hint: "Select Priority",
+              hint: "Select priority",
             ),
           ),
         ),
         if (selectedPerformanceType == "Qty") ...[
           const SizedBox(height: 20),
-          CustomFormWidgets.label(context, "Qty"),
+          CustomFormWidgets.label(context, "Target quantity"),
           const SizedBox(height: 8),
           CustomFormWidgets.textField(
             context,
@@ -2192,22 +2213,23 @@ class _CreateTaskPageState extends State<Createtask> {
           const SizedBox(height: 20),
           _row2(
             _labeled(
-              "Direction",
+              "Should the percentage increase or decrease?",
               CustomFormWidgets.dropdown(
                 context: context,
                 value: _percentDirection,
                 items: ["Increase", "Decrease"],
+                chips: true,
                 onChanged: (v) =>
                     setState(() => _percentDirection = v ?? "Increase"),
                 hint: "Select direction",
               ),
             ),
             _labeled(
-              "Target %",
+              "Target percentage",
               CustomFormWidgets.textField(
                 context,
                 percentTargetController,
-                hint: "e.g. 12",
+                hint: "Enter target percentage, e.g. 12",
                 maxLines: 1,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
@@ -2420,29 +2442,31 @@ class _CreateTaskPageState extends State<Createtask> {
         const SizedBox(height: 20),
         CustomFormWidgets.label(
           context,
-          _goalType == 'Yearly' ? "Yearly priority" : "Priority",
+          _goalType == 'Yearly' ? "Select yearly priority" : "Select priority",
         ),
         const SizedBox(height: 8),
         CustomFormWidgets.dropdown(
           context: context,
           value: selectedPriority,
           items: ["Normal", "Medium", "High"],
+          chips: true,
           onChanged: (v) => setState(() => selectedPriority = v),
-          hint: "Select Priority",
+          hint: "Select priority",
         ),
         const SizedBox(height: 20),
         _labeled(
-          "Performance Type",
+          "Select performance type",
           CustomFormWidgets.dropdown(
             context: context,
             value: _goalPerformanceType,
             items: ["Default", "Qty", "Percent"],
+              labels: CustomFormWidgets.performanceLabels,
             onChanged: (v) => setState(() {
               _goalPerformanceType = v ?? "Default";
               if (_goalPerformanceType != "Qty") goalQuantityController.clear();
               if (_goalPerformanceType != "Percent") goalPercentController.clear();
             }),
-            hint: "Select Performance Type",
+            hint: "Select performance type",
           ),
         ),
         if (_goalPerformanceType == "Qty") ...[
@@ -2457,22 +2481,23 @@ class _CreateTaskPageState extends State<Createtask> {
           const SizedBox(height: 20),
           _row2(
             _labeled(
-              "Direction",
+              "Should the percentage increase or decrease?",
               CustomFormWidgets.dropdown(
                 context: context,
                 value: _goalPercentDirection,
                 items: ["Increase", "Decrease"],
+                chips: true,
                 onChanged: (v) =>
                     setState(() => _goalPercentDirection = v ?? "Increase"),
                 hint: "Select direction",
               ),
             ),
             _labeled(
-              "Target %",
+              "Target percentage",
               CustomFormWidgets.textField(
                 context,
                 goalPercentController,
-                hint: "e.g. 12",
+                hint: "Enter target percentage, e.g. 12",
                 maxLines: 1,
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
@@ -2952,7 +2977,7 @@ class _CreateTaskPageState extends State<Createtask> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Month priority',
+          'Select month priority',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
@@ -2960,38 +2985,15 @@ class _CreateTaskPageState extends State<Createtask> {
           ),
         ),
         const SizedBox(height: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: _softFill(),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: goal.priority,
-              isExpanded: true,
-              isDense: true,
-              items: const ["Normal", "Medium", "High"]
-                  .map(
-                    (item) => DropdownMenuItem(
-                      value: item,
-                      child: Text(
-                        item,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() => goal.priority = value);
-              },
-            ),
-          ),
+        CustomFormWidgets.choiceChips(
+          context: context,
+          value: goal.priority,
+          items: const ["Normal", "Medium", "High"],
+          colors: CustomFormWidgets.priorityColors,
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() => goal.priority = value);
+          },
         ),
       ],
     );

@@ -449,35 +449,37 @@ class _EditTaskState extends State<EditTask> {
                   const SizedBox(height: 20),
                   _row2(
                     _labeled(
-                      "Performance Type",
+                      "Select performance type",
                       CustomFormWidgets.dropdown(
                         context: context,
                         value: selectedPerformanceType,
                         items: const ["Default", "Qty", "Percent"],
+                        labels: CustomFormWidgets.performanceLabels,
                         onChanged: (value) => setState(() {
                           selectedPerformanceType = value ?? "Default";
                           if (selectedPerformanceType != "Qty") {
                             quantityController.clear();
                           }
                         }),
-                        hint: "Select Performance Type",
+                        hint: "Select performance type",
                       ),
                     ),
                     _labeled(
-                      "Priority",
+                      "Select priority",
                       CustomFormWidgets.dropdown(
                         context: context,
                         value: selectedPriority,
                         items: const ["Normal", "Medium", "High"],
+                        chips: true,
                         onChanged: (value) =>
                             setState(() => selectedPriority = value),
-                        hint: "Select Priority",
+                        hint: "Select priority",
                       ),
                     ),
                   ),
                   if (selectedPerformanceType == "Qty") ...[
                     const SizedBox(height: 20),
-                    CustomFormWidgets.label(context, "Qty"),
+                    CustomFormWidgets.label(context, "Target quantity"),
                     const SizedBox(height: 8),
                     CustomFormWidgets.textField(
                       context,
@@ -491,10 +493,11 @@ class _EditTaskState extends State<EditTask> {
                     const SizedBox(height: 20),
                     _row2(
                       _labeled(
-                        "Direction",
+                        "Should the percentage increase or decrease?",
                         CustomFormWidgets.dropdown(
                           context: context,
                           value: _percentDirection,
+                          chips: true,
                           items: const ["Increase", "Decrease"],
                           onChanged: (value) => setState(
                             () => _percentDirection = value ?? "Increase",
@@ -503,11 +506,11 @@ class _EditTaskState extends State<EditTask> {
                         ),
                       ),
                       _labeled(
-                        "Target %",
+                        "Target percentage",
                         CustomFormWidgets.textField(
                           context,
                           percentTargetController,
-                          hint: "e.g. 12",
+                          hint: "Enter target percentage, e.g. 12",
                           maxLines: 1,
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
