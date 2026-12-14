@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:staff_work_track/screen/staff/navigation/dashboard/my_profile_page.dart';
 import 'package:staff_work_track/core/widgets/load_error.dart';
 import 'package:staff_work_track/Models/warning_model.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
@@ -43,7 +44,12 @@ class _LiveProfile {
   }
 
   static void open() {
-    if (_handlers.isEmpty) return;
+    // The dashboard is not on screen (another page is open), so show the
+    // profile directly instead of doing nothing.
+    if (_handlers.isEmpty) {
+      MyProfilePage.open();
+      return;
+    }
     _handlers.last();
   }
 }
@@ -161,6 +167,9 @@ class _AdminState extends State<AdminDashboard> {
 
   void _showMyProfile() {
     if (!mounted) return;
+    // A page opened from the sidebar covers the dashboard; close it first so
+    // the profile is actually visible.
+    WebShellScope.closeOpenPages();
     setState(() => isManagerView = false);
   }
 
@@ -302,6 +311,11 @@ class _AdminState extends State<AdminDashboard> {
     }
   }
 
+  String _roleName() {
+    final name = AppRoles.displayName(widget.role);
+    return name.isEmpty ? 'Manager' : name;
+  }
+
   @override
   Widget build(BuildContext context) {
     _LiveProfile.register(_showMyProfile);
@@ -315,6 +329,8 @@ class _AdminState extends State<AdminDashboard> {
         onSettings: _openSettings,
         menuItems: _sidebarMenu(),
         menuOwner: this,
+        viewTitle: '${_roleName()} view',
+        viewSubtitle: 'Department performance',
       );
     }
 
@@ -418,6 +434,7 @@ class _AdminState extends State<AdminDashboard> {
               },
             )
           : StaffDashboard(
+              backToLabel: AppRoles.goToDashboardLabel(widget.role),
               onBackToManager: () {
                 if (!mounted) return;
                 setState(() {

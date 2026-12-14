@@ -555,7 +555,7 @@ class _EditTaskState extends State<EditTask> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 14,
+                      vertical: 10,
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(12),
@@ -571,7 +571,11 @@ class _EditTaskState extends State<EditTask> {
                               : (goalCode == null || goalCode.isEmpty)
                                   ? "No goal"
                                   : "Goal",
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: CustomFormWidgets.dataColor(context),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 20),

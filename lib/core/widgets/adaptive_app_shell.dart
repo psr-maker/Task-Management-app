@@ -165,6 +165,9 @@ class _WebShellState extends State<_WebShell> {
                               onPrimaryTap: _openTab,
                               onMenuTap: _openMenu,
                               items: controller.menuItems,
+                              viewTitle: controller.viewTitle,
+                              viewSubtitle: controller.viewSubtitle,
+                              selfView: controller.selfView,
                             );
                           },
                         ),
@@ -295,8 +298,14 @@ class _BrandSidebar extends StatelessWidget {
   final List<WebMenuItem> items;
   final bool compact;
   final VoidCallback? onToggle;
+  final String? viewTitle;
+  final String? viewSubtitle;
+  final bool selfView;
 
   const _BrandSidebar({
+    this.viewTitle,
+    this.viewSubtitle,
+    this.selfView = false,
     required this.brandTitle,
     required this.primaryItems,
     required this.currentIndex,
@@ -349,10 +358,11 @@ class _BrandSidebar extends StatelessWidget {
             const Text(
               'Performance OS',
               style: TextStyle(
-                color: Color(0xD9FFFFFF),
+                color: Color(0xFFFFFFFF),
                 fontSize: 12,
               ),
             ),
+            if (viewTitle != null) _viewBadge(),
           ],
           const SizedBox(height: 16),
           const Divider(color: Color(0x1AFFFFFF), height: 1),
@@ -369,7 +379,7 @@ class _BrandSidebar extends StatelessWidget {
                     onTap: () => onPrimaryTap(i),
                   ),
                 for (final entry in grouped.entries) ...[
-                  SizedBox(height: compact ? 12 : 22),
+                  SizedBox(height: compact ? 8 : 12),
                   if (!compact) _groupLabel(entry.key),
                   for (final item in entry.value)
                     _tile(
@@ -397,12 +407,68 @@ class _BrandSidebar extends StatelessWidget {
               child: Text(
                 'Poornasree Equipments',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xB3FFFFFF), fontSize: 11),
+                style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 11),
               ),
             )
           else
             const SizedBox(height: 12),
         ],
+      ),
+    );
+  }
+
+  /// Says which view this sidebar belongs to: the department view of a
+  /// manager / head / director, or their own (self) view.
+  Widget _viewBadge() {
+    final accent = selfView ? const Color(0xFF2BB673) : const Color(0xFFF2A93B);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: accent.withValues(alpha: 0.7)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selfView ? Icons.person_rounded : Icons.groups_rounded,
+              size: 18,
+              color: accent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    viewTitle!.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  if ((viewSubtitle ?? '').isNotEmpty)
+                    Text(
+                      viewSubtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFFFFFFF),
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -413,8 +479,8 @@ class _BrandSidebar extends StatelessWidget {
       child: Text(
         text.toUpperCase(),
         style: const TextStyle(
-          color: Color(0xB3FFFFFF),
-          fontSize: 11,
+          color: Color(0xFFFFFFFF),
+          fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.8,
         ),
@@ -429,7 +495,7 @@ class _BrandSidebar extends StatelessWidget {
     required VoidCallback onTap,
   }) {
     final tile = Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 0),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -442,7 +508,7 @@ class _BrandSidebar extends StatelessWidget {
                   child: Center(
                     child: Icon(
                       icon,
-                      color: selected ? Colors.white : const Color(0xFFF8F1E3),
+                      color: selected ? Colors.white : Colors.white,
                       size: 22,
                     ),
                   ),
@@ -450,10 +516,10 @@ class _BrandSidebar extends StatelessWidget {
               : AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   width: double.infinity,
-                  margin: const EdgeInsets.symmetric(vertical: 2),
+                  margin: const EdgeInsets.symmetric(vertical: 1),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
-                    vertical: 11,
+                    vertical: 8,
                   ),
                   decoration: selected
                       ? BoxDecoration(
@@ -468,7 +534,7 @@ class _BrandSidebar extends StatelessWidget {
                         size: 18,
                         color: selected
                             ? Colors.white
-                            : const Color(0xD9FFFFFF),
+                            : const Color(0xFFFFFFFF),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -479,8 +545,8 @@ class _BrandSidebar extends StatelessWidget {
                           style: TextStyle(
                             color: selected
                                 ? Colors.white
-                                : const Color(0xD9FFFFFF),
-                            fontSize: 14,
+                                : const Color(0xFFFFFFFF),
+                            fontSize: 13,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,
                             height: 1.2,

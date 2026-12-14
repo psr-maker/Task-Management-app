@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:staff_work_track/screen/staff/navigation/dashboard/my_profile_page.dart';
 import 'package:provider/provider.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
 import 'package:staff_work_track/core/responsive/web_shell_controller.dart';
@@ -378,7 +379,14 @@ class _DivDashboardState extends State<DivDashboard> {
   }
 
   void _openProfile() {
+    // The dashboard is not on screen (another page is open): show the
+    // profile directly.
+    if (!mounted) {
+      MyProfilePage.open();
+      return;
+    }
     _keepRoleTheme();
+    WebShellScope.closeOpenPages();
     if (!isDivisionView) return;
     setState(() => isDivisionView = false);
   }
@@ -413,7 +421,7 @@ class _DivDashboardState extends State<DivDashboard> {
       return StaffDashboard(
         userid: widget.userId,
         role: widget.role,
-        backToLabel: 'Back to dashboard',
+        backToLabel: AppRoles.goToDashboardLabel(widget.role),
         replaceShellMenu: true,
         onBackToManager: _backToDivision,
       );
@@ -427,6 +435,8 @@ class _DivDashboardState extends State<DivDashboard> {
       onReports: _openReports,
       onSettings: _openSettings,
       menuItems: _sidebarMenu(),
+      viewTitle: '${_roleTitle.isEmpty ? 'Division head' : _roleTitle} view',
+      viewSubtitle: 'Division performance',
     );
 
     return Scaffold(

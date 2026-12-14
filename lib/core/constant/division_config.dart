@@ -89,6 +89,13 @@ class AppRoles {
     return name.isEmpty ? fallback : name;
   }
 
+  /// Button text on "My Profile" that returns to the role's own dashboard,
+  /// for example "Go to Manager dashboard".
+  static String goToDashboardLabel(String? role, [List<Role>? roles]) {
+    final name = displayName(role, roles: roles);
+    return name.isEmpty ? 'Go to dashboard' : 'Go to $name dashboard';
+  }
+
   static String leaderLabel(String? role, [List<Role>? roles]) {
     if (!isScoreLeader(role, roles)) return '';
     return displayName(role, roles: roles);

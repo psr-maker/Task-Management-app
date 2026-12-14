@@ -19,6 +19,13 @@ class PercentPerformance {
     return double.tryParse(v.toString());
   }
 
+  /// Text shown to users for a performance type (stored value stays "Percent").
+  static String typeLabel(dynamic type) {
+    final text = (type ?? '').toString().trim();
+    if (isPercentType(text)) return 'Percentage %';
+    return text.isEmpty ? 'Default' : text;
+  }
+
   static bool isDecrease(dynamic direction) =>
       (direction ?? '').toString().trim().toLowerCase() == 'decrease';
 

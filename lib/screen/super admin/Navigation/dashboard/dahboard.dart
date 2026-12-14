@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:staff_work_track/screen/staff/navigation/dashboard/my_profile_page.dart';
 import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/core/widgets/load_error.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
@@ -376,6 +377,8 @@ class _OverallReportsTabState extends State<SuperAdminDashboard> {
       onReports: _openReports,
       onSettings: _openSettings,
       menuItems: _sidebarMenu(),
+      viewTitle: '${_roleTitle.isEmpty ? 'Director' : _roleTitle} view',
+      viewSubtitle: 'Company performance',
     );
 
     return Scaffold(
@@ -636,6 +639,20 @@ List<WebMenuItem> directorShellMenu(BuildContext context) {
       label: 'Audit Logs',
       group: 'Administration',
       onTap: () => open(const AuditLogPage()),
+    ),
+    WebMenuItem(
+      icon: Icons.person_outline_rounded,
+      label: 'My Profile',
+      group: 'Profile',
+      onTap: () {
+        if (WebShellScope.contentNavigator.currentState != null) {
+          MyProfilePage.open();
+          return;
+        }
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const MyProfilePage()),
+        );
+      },
     ),
   ];
 }

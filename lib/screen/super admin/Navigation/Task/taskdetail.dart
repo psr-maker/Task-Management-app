@@ -116,6 +116,8 @@ class _TaskDetailsState extends State<TaskDetails> {
           .toSet()
           .toList();
 
+      await _enrichGoal(data, userId);
+
       setState(() {
         task = fetchedTask;
         _rawTask = data;
@@ -138,6 +140,56 @@ class _TaskDetailsState extends State<TaskDetails> {
         _loadError = e.toString().replaceFirst("Exception: ", "");
       });
     }
+  }
+
+  /// Older API responses send the goal without its performance fields.
+  /// Look the goal up in the goals list so its type is shown correctly.
+  Future<void> _enrichGoal(Map<String, dynamic> data, int? userId) async {
+    final raw = data['goal'];
+    if (raw is! Map) return;
+    final goal = Map<String, dynamic>.from(raw);
+    if (goal.containsKey('performanceType')) return;
+    final code = (goal['goalCode'] ?? data['goalCode'] ?? '').toString();
+    if (code.isEmpty) return;
+
+    Map? find(List<dynamic> goals) {
+      for (final item in goals) {
+        if (item is! Map) continue;
+        final itemCode = (item['goalCode'] ?? item['GoalCode'] ?? '').toString();
+        if (itemCode == code) return item;
+        final months = item['monthlyGoals'] ?? item['MonthlyGoals'];
+        if (months is List) {
+          final inner = find(months);
+          if (inner != null) return inner;
+        }
+      }
+      return null;
+    }
+
+    Map? match;
+    try {
+      match = find(await SuperAdminService.getGoals());
+    } catch (_) {}
+    if (match == null && userId != null) {
+      try {
+        match = find(await AdminService.getusergoalbyid(userId));
+      } catch (_) {}
+    }
+    if (match == null) return;
+
+    for (final key in const [
+      'performanceType',
+      'targetQuantity',
+      'completedQuantity',
+      'targetPercent',
+      'percentDirection',
+      'achievedPercent',
+    ]) {
+      final value = match[key] ?? match[key[0].toUpperCase() + key.substring(1)];
+      if (value != null) goal[key] = value;
+    }
+    goal['performanceType'] ??= 'Default';
+    data['goal'] = goal;
   }
 
   Future<void> fetchReview() async {
@@ -335,15 +387,15 @@ class _TaskDetailsState extends State<TaskDetails> {
                       text: TaskUtils.getStatusText(statusEnum),
                       color: WebTheme.brand,
                     ),
+                    if (_showCompleteButton) ...[
+                      const Spacer(),
+                      _completeButton(),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 15),
 
-                if (_goal != null) ...[
-                  _goalPanel(),
-                  const SizedBox(height: 12),
-                ],
-                _performancePanel(),
+                _topPanels(),
                 const SizedBox(height: 12),
                 _infoCard(),
                 const SizedBox(height: 15),
@@ -500,15 +552,15 @@ class _TaskDetailsState extends State<TaskDetails> {
                       text: task!.priority,
                       color: WebTheme.brand,
                     ),
+                    if (_showCompleteButton) ...[
+                      const SizedBox(width: 8),
+                      _completeButton(),
+                    ],
                     _taskMenu(canEditMenu),
                   ],
                 ),
                 const SizedBox(height: 8),
-                if (_goal != null) ...[
-                  _goalPanel(),
-                  const SizedBox(height: 12),
-                ],
-                _performancePanel(),
+                _topPanels(),
                 const SizedBox(height: 12),
                 _webDetails(),
                 if (_showShareList) ...[
@@ -602,20 +654,51 @@ class _TaskDetailsState extends State<TaskDetails> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _webLine('Start', AppHelpers.formatDate(task!.createdAt)),
-          _webLine('Due', AppHelpers.formatDate(task!.dueDate)),
-          _webLine('Start time', task!.startTime ?? '—'),
-          _webLine('Due time', task!.endTime ?? '—'),
-          _webLine('Performance', task!.performanceType),
-          _webLine('Assigned by', AppHelpers.extractName(task!.assignedBy)),
-          _webLine('Department', AppHelpers.extractName(task!.assignerDepartment)),
-          if (groups.isNotEmpty) _webLine('Departments', groups),
+          _webRow(
+            _webLine('Start', AppHelpers.formatDate(task!.createdAt)),
+            _webLine('Due', AppHelpers.formatDate(task!.dueDate)),
+          ),
+          _webRow(
+            _webLine('Start time', task!.startTime ?? '—'),
+            _webLine('Due time', task!.endTime ?? '—'),
+          ),
+          _webRow(
+            _webLine(
+              'Performance',
+              PercentPerformance.typeLabel(task!.performanceType),
+            ),
+            _webLine('Assigned by', AppHelpers.extractName(task!.assignedBy)),
+          ),
+          _webRow(
+            _webLine(
+              'Assigner department',
+              AppHelpers.extractName(task!.assignerDepartment),
+            ),
+            task!.status.toLowerCase() == 'completed'
+                ? _webLine(
+                    'Completed',
+                    AppHelpers.formatDate(task!.completed_date),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          if (groups.isNotEmpty) _webLine('Assigned departments', groups),
           if (people.isNotEmpty) _webLine('Members', people),
-          if (task!.status.toLowerCase() == 'completed')
-            _webLine('Completed', AppHelpers.formatDate(task!.completed_date)),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          Divider(height: 1, color: WebTheme.lineOf(context)),
+          const SizedBox(height: 10),
           Text(
-            task!.description,
+            'Task description',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: WebTheme.mutedOf(context),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            task!.description.trim().isEmpty
+                ? 'No description added.'
+                : task!.description,
             style: TextStyle(
               fontSize: 13,
               height: 1.45,
@@ -624,6 +707,17 @@ class _TaskDetailsState extends State<TaskDetails> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _webRow(Widget left, Widget right) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: 24),
+        Expanded(child: right),
+      ],
     );
   }
 
@@ -755,7 +849,7 @@ class _TaskDetailsState extends State<TaskDetails> {
                       child: _infoRow(
                         Icons.track_changes,
                         "Performance Type",
-                        task!.performanceType,
+                        PercentPerformance.typeLabel(task!.performanceType),
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -819,7 +913,7 @@ class _TaskDetailsState extends State<TaskDetails> {
           _infoRow(
             Icons.track_changes,
             "Performance Type",
-            task!.performanceType,
+            PercentPerformance.typeLabel(task!.performanceType),
           ),
           if (_showShareList) ...[
             const SizedBox(height: 14),
@@ -1107,36 +1201,48 @@ class _TaskDetailsState extends State<TaskDetails> {
     final color = accent ?? WebTheme.brand;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: WebTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border(
-          left: BorderSide(color: color, width: 4),
-          top: BorderSide(color: WebTheme.lineOf(context)),
-          right: BorderSide(color: WebTheme.lineOf(context)),
-          bottom: BorderSide(color: WebTheme.lineOf(context)),
-        ),
+        border: Border.all(color: WebTheme.lineOf(context)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Icon(icon, size: 16, color: color),
-              const SizedBox(width: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: color,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 16, color: color),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        title,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                child,
+              ],
+            ),
           ),
-          const SizedBox(height: 10),
-          child,
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: 4,
+            child: ColoredBox(color: color),
+          ),
         ],
       ),
     );
@@ -1152,6 +1258,45 @@ class _TaskDetailsState extends State<TaskDetails> {
     final status = (goal['status'] ?? goal['Status'] ?? '').toString();
     final due = goal['dueDate'] ?? goal['DueDate'];
     final start = goal['startDate'] ?? goal['StartDate'];
+    final percent = PercentPerformance.read(goal);
+    final targetQty = readGoalInt(goal, const ['targetQuantity', 'TargetQuantity']);
+    final doneQty = readGoalInt(goal, const ['completedQuantity', 'CompletedQuantity']);
+    final rawType = (goal['performanceType'] ?? goal['PerformanceType'] ?? '');
+    final isPercentGoal = percent.isPercent;
+    // Only show the line when the API really sent the goal's type, so an
+    // unknown type is never shown as "Default".
+    final knowsPerformance = goal.containsKey('performanceType') ||
+        goal.containsKey('PerformanceType') ||
+        percent.isPercent ||
+        targetQty != null;
+    final isQtyGoal = !isPercentGoal &&
+        (rawType.toString().toLowerCase() == 'qty' ||
+            (targetQty != null && targetQty > 0));
+    final performanceLabel = isPercentGoal
+        ? 'Percentage %'
+        : isQtyGoal
+            ? 'Qty'
+            : 'Default';
+    final decrease = PercentPerformance.isDecrease(percent.direction);
+    const goodColor = Color(0xFF1B7A3A);
+    const lossColor = Color(0xFFB91C1C);
+    final performanceFigures = <Widget>[
+      _goalFigure('Type', performanceLabel, WebTheme.brand),
+      if (isPercentGoal) ...[
+        _goalFigure(
+          'Direction',
+          decrease ? 'Decrease (lower is better)' : 'Increase (higher is better)',
+          decrease ? lossColor : goodColor,
+        ),
+        _goalFigure('Target', PercentPerformance.format(percent.target)),
+        if (percent.achieved != null)
+          _goalFigure('Achieved', PercentPerformance.format(percent.achieved)),
+      ] else if (isQtyGoal) ...[
+        _goalFigure('Target', formatGoalQty(targetQty ?? 0)),
+        if (doneQty != null) _goalFigure('Achieved', formatGoalQty(doneQty)),
+      ] else
+        _goalFigure('Measured by', 'Completion only'),
+    ];
     return _panel(
       icon: Icons.flag_outlined,
       title: 'GOAL',
@@ -1179,6 +1324,46 @@ class _TaskDetailsState extends State<TaskDetails> {
             ],
           ),
           const SizedBox(height: 10),
+          if (knowsPerformance)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: WebTheme.brand.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: WebTheme.lineOf(context)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.track_changes,
+                        size: 14,
+                        color: WebTheme.mutedOf(context),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Goal performance',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: WebTheme.mutedOf(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 24,
+                    runSpacing: 8,
+                    children: performanceFigures,
+                  ),
+                ],
+              ),
+            ),
+          if (knowsPerformance) const SizedBox(height: 10),
           Wrap(
             spacing: 20,
             runSpacing: 6,
@@ -1190,6 +1375,28 @@ class _TaskDetailsState extends State<TaskDetails> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _goalFigure(String label, String value, [Color? color]) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: WebTheme.mutedOf(context)),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+            color: color ?? WebTheme.inkOf(context),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1214,6 +1421,34 @@ class _TaskDetailsState extends State<TaskDetails> {
   // ---------------------------------------------------------------------
   // Performance panel, designed per task type (Default / Qty / Percent)
   // ---------------------------------------------------------------------
+
+  /// Goal and performance panels side by side on wide screens.
+  Widget _topPanels() {
+    final hasGoal = _goal != null;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (hasGoal && constraints.maxWidth >= 720) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _goalPanel()),
+              const SizedBox(width: 12),
+              Expanded(child: _performancePanel()),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            if (hasGoal) ...[
+              _goalPanel(),
+              const SizedBox(height: 12),
+            ],
+            _performancePanel(),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _performancePanel() {
     if (_hasPercent) return _percentPanel();
@@ -1396,7 +1631,7 @@ class _TaskDetailsState extends State<TaskDetails> {
             else
               _quantityFigure("Pending", formatGoalQty(pending)),
             _quantityFigure(
-              "Percent",
+              "Percentage %",
               formatQuantityPercent(percent),
               percentColor,
             ),
@@ -1803,6 +2038,102 @@ class _TaskDetailsState extends State<TaskDetails> {
         e.toString().replaceFirst('Exception: ', ''),
         isError: true,
       );
+    }
+  }
+
+  bool get _taskIsCompleted => task!.status.toLowerCase().trim() == 'completed';
+
+  /// Who may complete: an assignee or the task's creator. The server still
+  /// checks permission and returns a message if it is refused.
+  bool get _showCompleteButton =>
+      task != null &&
+      !_taskIsCompleted &&
+      (_isAssigneeOfTask || _canEditTask);
+
+  bool get _completeBlockedBySubtasks =>
+      _isMainWithSubtasks && !task!.canCompleteMain;
+
+  bool _completing = false;
+
+  Widget _completeButton() {
+    if (!_showCompleteButton) return const SizedBox.shrink();
+    final blocked = _completeBlockedBySubtasks;
+    return Tooltip(
+      message: blocked
+          ? 'Complete every subtask first'
+          : 'Mark this task as completed',
+      child: FilledButton.icon(
+        onPressed: blocked || _completing ? null : _completeTask,
+        icon: _completing
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Icon(Icons.check_circle_outline, size: 18),
+        label: const Text('Complete'),
+        style: FilledButton.styleFrom(
+          backgroundColor: WebTheme.brand,
+          foregroundColor: Colors.white,
+          visualDensity: VisualDensity.compact,
+        ),
+      ),
+    );
+  }
+
+  /// Completes the task, asking for the achieved quantity or percentage first
+  /// when the task has a Qty or Percent target.
+  Future<void> _completeTask() async {
+    if (task == null || _completing) return;
+    int? achievedQuantity;
+    double? achievedPercent;
+
+    if (_hasPercent && task!.targetPercent != null) {
+      achievedPercent = await showAchievedPercentDialog(
+        context,
+        target: task!.targetPercent!,
+        direction: task!.percentDirection,
+      );
+      if (achievedPercent == null || !mounted) return;
+    } else if (_hasQuantity) {
+      final userId = _userId;
+      final share = (!_seesEveryShare && userId != null)
+          ? memberShareQuantity(_rawTask, userId)
+          : null;
+      final target = share ?? task!.quantity ?? 0;
+      if (target > 0) {
+        achievedQuantity = await showCompletedQuantityDialog(
+          context,
+          target: target,
+        );
+        if (achievedQuantity == null || !mounted) return;
+      }
+    }
+
+    setState(() => _completing = true);
+    try {
+      await AdminService.updateTaskStatus(
+        taskCode: task!.taskCode,
+        status: TaskStatus.completed,
+        achievedQuantity: achievedQuantity,
+        achievedPercent: achievedPercent,
+      );
+      showTopMessage('Task completed', isError: false);
+      await fetchTaskDetails();
+      if (mounted) {
+        context.read<DataRefreshNotifier>().refreshTasks();
+        context.read<DataRefreshNotifier>().refreshGoals();
+      }
+    } catch (e) {
+      showTopMessage(
+        e.toString().replaceFirst('Exception: ', ''),
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _completing = false);
     }
   }
 

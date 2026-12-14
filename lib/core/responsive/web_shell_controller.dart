@@ -26,6 +26,23 @@ class WebShellController extends ChangeNotifier {
   List<WebMenuItem> menuItems = const [];
   String? selectedLabel;
 
+  /// Badge under the brand name that says which view the sidebar belongs to,
+  /// for example "Manager view" or "My profile". [selfView] colours it
+  /// differently so a person's own view is never mistaken for the department.
+  String? viewTitle;
+  String? viewSubtitle;
+  bool selfView = false;
+
+  void setView(String? title, {String? subtitle, bool self = false}) {
+    if (title == viewTitle && subtitle == viewSubtitle && self == selfView) {
+      return;
+    }
+    viewTitle = title;
+    viewSubtitle = subtitle;
+    selfView = self;
+    notifyListeners();
+  }
+
   /// When set, a later page cannot replace the shell menu after it is filled.
   bool lockMenu = false;
 
@@ -109,6 +126,12 @@ class WebShellScope extends InheritedNotifier<WebShellController> {
     nav.push(MaterialPageRoute(builder: (_) => page));
   }
 
+  /// Closes any page opened from the sidebar so the shell's home content
+  /// (dashboard / profile) is visible again.
+  static void closeOpenPages() {
+    contentNavigator.currentState?.popUntil((route) => route.isFirst);
+  }
+
   static WebShellController? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<WebShellScope>()?.notifier;
   }
@@ -122,11 +145,17 @@ void bindWebHeader(
   VoidCallback? onSettings,
   List<WebMenuItem>? menuItems,
   Object? menuOwner,
+  String? viewTitle,
+  String? viewSubtitle,
+  bool selfView = false,
 }) {
   final controller = WebShellScope.maybeOf(context);
   if (controller == null) return;
   WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!context.mounted) return;
+    if (viewTitle != null) {
+      controller.setView(viewTitle, subtitle: viewSubtitle, self: selfView);
+    }
     controller.update(
       overdueCount: overdueCount,
       onOverdue: onOverdue,

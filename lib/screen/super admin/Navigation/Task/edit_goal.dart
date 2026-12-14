@@ -425,6 +425,105 @@ class _EditGoalPageState extends State<EditGoalPage> {
     });
   }
 
+  /// Two fields side by side on the website popup, stacked on a phone.
+  Widget _row2(Widget left, Widget right) {
+    if (AppLayout.isMobile(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [left, const SizedBox(height: 16), right],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: 14),
+        Expanded(child: right),
+      ],
+    );
+  }
+
+  Widget _field(String label, Widget child) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CustomFormWidgets.label(context, label),
+        const SizedBox(height: 6),
+        child,
+      ],
+    );
+  }
+
+  /// The goal's performance type, shown but not editable.
+  String get _performanceTypeText {
+    if (_isPercentGoal) {
+      return CustomFormWidgets.performanceLabels["Percent"] ?? "Percentage %";
+    }
+    final quantity = _readInt(
+      widget.goal["targetQuantity"] ?? widget.goal["TargetQuantity"],
+    );
+    final key = (quantity != null && quantity > 0) ? "Qty" : "Default";
+    return CustomFormWidgets.performanceLabels[key] ?? key;
+  }
+
+  Widget _lockedPerformanceType() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.grey.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade400),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _performanceTypeText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: CustomFormWidgets.dataColor(context),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.lock_outline_rounded, size: 16, color: Colors.grey.shade600),
+        ],
+      ),
+    );
+  }
+
+  Widget _quantityField() {
+    return TextField(
+      controller: quantityController,
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: CustomFormWidgets.dataColor(context),
+      ),
+      decoration: InputDecoration(
+        hintText: "Optional. Leave blank if no quantity",
+        hintStyle:
+            Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 13),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color.fromARGB(255, 25, 77, 38)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color.fromARGB(255, 25, 77, 38)),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final web = WebPushedChrome.isWeb(context);
@@ -442,99 +541,73 @@ class _EditGoalPageState extends State<EditGoalPage> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CustomFormWidgets.label(context, "Goal Title"),
-                const SizedBox(height: 8),
-                CustomFormWidgets.textField(
+                _field("Goal Title", CustomFormWidgets.textField(
                   context,
                   goalTitleController,
                   hint: "Enter goal title",
                   maxLines: 1,
+                )),
+                const SizedBox(height: 16),
+                _row2(
+                  _field("Start Date", CustomFormWidgets.dateField(
+                    controller: goalStartController,
+                    onTap: null,
+                    enabled: false,
+                  )),
+                  _field("Due Date", CustomFormWidgets.dateField(
+                    controller: goalDueController,
+                    onTap: () => _pickDate(goalDueController),
+                  )),
                 ),
-                const SizedBox(height: 20),
-                CustomFormWidgets.label(context, "Start Date"),
-                const SizedBox(height: 8),
-                CustomFormWidgets.dateField(
-                  controller: goalStartController,
-                  onTap: null,
-                  enabled: false,
-                ),
-                const SizedBox(height: 20),
-                CustomFormWidgets.label(context, "Due Date"),
-                const SizedBox(height: 8),
-                CustomFormWidgets.dateField(
-                  controller: goalDueController,
-                  onTap: () => _pickDate(goalDueController),
-                ),
-                const SizedBox(height: 20),
-                CustomFormWidgets.label(context, "Select priority"),
-                const SizedBox(height: 8),
-                CustomFormWidgets.dropdown(
-                  context: context,
-                  value: selectedPriority,
-                  items: _priorities,
-                  chips: true,
-                  onChanged: (v) => setState(() => selectedPriority = v),
-                  hint: "Select priority",
-                ),
-                if (_isPercentGoal) ...[
-                  const SizedBox(height: 20),
-                  CustomFormWidgets.label(
-                    context,
-                    "Should the percentage increase or decrease?",
-                  ),
-                  const SizedBox(height: 8),
-                  CustomFormWidgets.dropdown(
+                const SizedBox(height: 16),
+                _row2(
+                  _field("Select priority", CustomFormWidgets.dropdown(
                     context: context,
-                    value: _percentDirection,
+                    value: selectedPriority,
+                    items: _priorities,
                     chips: true,
-                    items: const ["Increase", "Decrease"],
-                    onChanged: (v) =>
-                        setState(() => _percentDirection = v ?? "Increase"),
-                    hint: "Select direction",
-                  ),
-                  const SizedBox(height: 20),
-                  CustomFormWidgets.label(context, "Target percentage"),
-                  const SizedBox(height: 8),
-                  CustomFormWidgets.textField(
-                    context,
-                    percentController,
-                    hint: "Enter target percentage, e.g. 12",
-                    maxLines: 1,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                  ),
-                ] else ...[
-                const SizedBox(height: 20),
-                CustomFormWidgets.label(context, "Target quantity"),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: quantityController,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: Theme.of(context).textTheme.headlineMedium,
-                  decoration: InputDecoration(
-                    hintText: "Optional. Leave blank if this goal has no quantity",
-                    hintStyle: Theme.of(context).textTheme.headlineSmall,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(
-                      vertical: 12,
-                      horizontal: 12,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: Color.fromARGB(255, 25, 77, 38),
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: Color.fromARGB(255, 25, 77, 38),
-                      ),
-                    ),
+                    onChanged: (v) => setState(() => selectedPriority = v),
+                    hint: "Select priority",
+                  )),
+                  _field(
+                    "Goal performance type (cannot be changed)",
+                    _lockedPerformanceType(),
                   ),
                 ),
-                ],
+                const SizedBox(height: 16),
+                if (_isPercentGoal)
+                  _row2(
+                    _field(
+                      "Should the percentage increase or decrease?",
+                      CustomFormWidgets.dropdown(
+                        context: context,
+                        value: _percentDirection,
+                        chips: true,
+                        items: const ["Increase", "Decrease"],
+                        onChanged: (v) => setState(
+                          () => _percentDirection = v ?? "Increase",
+                        ),
+                        hint: "Select direction",
+                      ),
+                    ),
+                    _field(
+                      "Target percentage",
+                      CustomFormWidgets.textField(
+                        context,
+                        percentController,
+                        hint: "Enter target percentage, e.g. 12",
+                        maxLines: 1,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  _row2(
+                    _field("Target quantity", _quantityField()),
+                    const SizedBox.shrink(),
+                  ),
                 if (_canEditStaff) ...[
                   const SizedBox(height: 20),
                   Row(

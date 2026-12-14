@@ -31,6 +31,9 @@ class StaffDashboard extends StatefulWidget {
   final VoidCallback? onBackToManager;
   final String backToLabel;
   final bool replaceShellMenu;
+
+  /// Opened on top of another page: put the previous sidebar back on close.
+  final bool restoreMenuOnClose;
   final String personName;
   final String personDepartment;
   const StaffDashboard({
@@ -40,6 +43,7 @@ class StaffDashboard extends StatefulWidget {
     this.onBackToManager,
     this.backToLabel = "Back to Dashboard",
     this.replaceShellMenu = false,
+    this.restoreMenuOnClose = false,
     this.personName = '',
     this.personDepartment = '',
   });
@@ -69,6 +73,51 @@ class _StaffDashboardState extends State<StaffDashboard> {
   List<WarningModel> userWarnings = [];
   int dueSoonGoals = 0;
   int dueSoonTasks = 0;
+  WebShellController? _shell;
+  List<WebMenuItem>? _savedMenu;
+  bool _savedLock = false;
+  String? _savedViewTitle;
+  String? _savedViewSubtitle;
+  bool _savedSelfView = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.restoreMenuOnClose || _shell != null) return;
+    final shell = WebShellScope.maybeOf(context);
+    if (shell == null) return;
+    // Remember the department sidebar and let the staff sidebar replace it.
+    _shell = shell;
+    _savedMenu = shell.menuItems;
+    _savedLock = shell.lockMenu;
+    _savedViewTitle = shell.viewTitle;
+    _savedViewSubtitle = shell.viewSubtitle;
+    _savedSelfView = shell.selfView;
+    shell.lockMenu = false;
+  }
+
+  @override
+  void dispose() {
+    final shell = _shell;
+    if (shell != null) {
+      shell.lockMenu = _savedLock;
+      final menu = _savedMenu;
+      final title = _savedViewTitle;
+      final subtitle = _savedViewSubtitle;
+      final self = _savedSelfView;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          shell.setView(title, subtitle: subtitle, self: self);
+          shell.update(
+            menuItems: menu,
+            forceMenu: true,
+            clearSelection: true,
+          );
+        } catch (_) {}
+      });
+    }
+    super.dispose();
+  }
 
   void _openList(
     DashboardListKind kind,
@@ -706,21 +755,25 @@ class _StaffDashboardState extends State<StaffDashboard> {
         "permission": _asDouble(item["permission"]),
       };
     }
-    if (isLoading) {
-      return const Scaffold(body: Center(child: RotatingFlower()));
-    }
-
-    final isWeb = !AppLayout.isMobile(context);
     final embedded = widget.onBackToManager != null;
     if (!embedded || widget.replaceShellMenu) {
+      // Show the staff sidebar straight away, even while the data loads.
       bindWebHeader(
         context,
         onReports: _openReports,
         onSettings: _openSettings,
         menuItems: _sidebarMenu(),
         menuOwner: this,
+        viewTitle: widget.replaceShellMenu ? 'My profile' : null,
+        viewSubtitle: 'Your own performance',
+        selfView: true,
       );
     }
+    if (isLoading) {
+      return const Scaffold(body: Center(child: RotatingFlower()));
+    }
+
+    final isWeb = !AppLayout.isMobile(context);
 
     return Scaffold(
       drawer: isWeb ? null : _buildDrawer(context),
@@ -737,7 +790,10 @@ class _StaffDashboardState extends State<StaffDashboard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (widget.onBackToManager != null) ...[
+                  if (widget.replaceShellMenu) ...[
+                    _selfViewBanner(),
+                    const SizedBox(height: 12),
+                  ] else if (widget.onBackToManager != null) ...[
                     TextButton.icon(
                       onPressed: widget.onBackToManager,
                       icon: const Icon(Icons.arrow_back_rounded),
@@ -890,6 +946,62 @@ class _StaffDashboardState extends State<StaffDashboard> {
         ),
         const SizedBox(width: 8),
       ],
+    );
+  }
+
+  /// Top of "My Profile": makes clear this is the person's own performance,
+  /// not the department, and offers the way back.
+  Widget _selfViewBanner() {
+    const accent = Color(0xFF2BB673);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: accent.withValues(alpha: 0.6)),
+      ),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        runSpacing: 8,
+        spacing: 12,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.person_rounded, color: accent),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'MY PROFILE - SELF VIEW',
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    Text(
+                      'This is your own performance, not your department.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (widget.onBackToManager != null)
+            FilledButton.icon(
+              onPressed: widget.onBackToManager,
+              icon: const Icon(Icons.groups_rounded, size: 18),
+              label: Text(widget.backToLabel),
+            ),
+        ],
+      ),
     );
   }
 

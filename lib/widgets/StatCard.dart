@@ -5,6 +5,7 @@ import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/core/providers/data_refresh_provider.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
 import 'package:staff_work_track/core/theme/web_theme.dart';
+import 'package:staff_work_track/core/widgets/form_popup.dart';
 import 'package:staff_work_track/core/widgets/msgsnackbar.dart';
 import 'package:staff_work_track/screen/admin/Navigation/my%20work/Task%20status%20tab/admintask_list.dart';
 import 'package:staff_work_track/screen/super%20admin/Navigation/Task/edit_goal.dart';
@@ -1194,6 +1195,19 @@ class _TaskCardState extends State<Taskstatus> {
   }
 }
 
+/// Asks for the achieved quantity when completing a Qty task.
+Future<int?> showCompletedQuantityDialog(
+  BuildContext context, {
+  required int target,
+}) {
+  return showDialog<int>(
+    context: context,
+    useRootNavigator: true,
+    barrierDismissible: false,
+    builder: (_) => _CompletedQuantityDialog(target: target, initialValue: ""),
+  );
+}
+
 class _CompletedQuantityDialog extends StatefulWidget {
   final int target;
   final String initialValue;
@@ -1472,7 +1486,7 @@ class _GoalCardState extends State<GoalCard> {
     if (!mounted) return;
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(
           widget.goal["title"] ?? "",
           style: Theme.of(context).textTheme.headlineLarge,
@@ -1484,13 +1498,11 @@ class _GoalCardState extends State<GoalCard> {
             children: [
               TextButton.icon(
                 onPressed: () async {
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
 
-                  final result = await Navigator.push(
+                  final result = await openFormPage(
                     context,
-                    MaterialPageRoute(
-                      builder: (_) => EditGoalPage(goal: widget.goal),
-                    ),
+                    EditGoalPage(goal: widget.goal),
                   );
                   if (!mounted) return;
                   if (result != null && result != false) {
@@ -1526,7 +1538,7 @@ class _GoalCardState extends State<GoalCard> {
                   "completed")
                 TextButton.icon(
                   onPressed: () async {
-                    Navigator.pop(context);
+                    Navigator.pop(dialogContext);
 
                     final confirmed = await showDeleteConfirmDialog(context);
                     if (confirmed != true) return;

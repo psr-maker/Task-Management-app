@@ -43,6 +43,15 @@ class CustomTextField extends StatelessWidget {
 }
 
 class CustomFormWidgets {
+  /// Colour of the values typed or chosen in form fields: black, or the
+  /// theme ink in dark mode so it stays readable.
+  static Color dataColor(BuildContext context) =>
+      WebTheme.isDark(context) ? WebTheme.inkOf(context) : Colors.black;
+
+  static const double _fieldFont = 13;
+  static const EdgeInsets _fieldPadding =
+      EdgeInsets.symmetric(vertical: 9, horizontal: 12);
+
   // ---------- Label ----------
   static Widget label(BuildContext context, String text) {
     return Text(text, style: Theme.of(context).textTheme.headlineLarge);
@@ -62,11 +71,9 @@ class CustomFormWidgets {
       keyboardType: keyboardType ?? TextInputType.text,
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: Theme.of(context).textTheme.headlineSmall,
-        contentPadding: const EdgeInsets.symmetric(
-          vertical: 12,
-          horizontal: 12,
-        ),
+        hintStyle: Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: _fieldFont),
+        isDense: true,
+        contentPadding: _fieldPadding,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: Color.fromARGB(255, 25, 77, 38)),
@@ -76,7 +83,11 @@ class CustomFormWidgets {
           borderSide: const BorderSide(color: Color.fromARGB(255, 25, 77, 38)),
         ),
       ),
-      style: Theme.of(context).textTheme.headlineMedium,
+      style: TextStyle(
+        fontSize: _fieldFont,
+        fontWeight: FontWeight.w600,
+        color: dataColor(context),
+      ),
     );
   }
 
@@ -84,7 +95,7 @@ class CustomFormWidgets {
   static const Map<String, String> performanceLabels = {
     "Default": "Default - completion only",
     "Qty": "Qty - target quantity",
-    "Percent": "Percent - target percentage",
+    "Percent": "Percentage % - target percentage",
   };
 
   /// Colour used by the priority chips.
@@ -121,8 +132,8 @@ class CustomFormWidgets {
                   onTap: () => onChanged(item),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
+                      horizontal: 14,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(20),
@@ -173,7 +184,7 @@ class CustomFormWidgets {
     final ink = WebTheme.inkOf(context);
     final accent = WebTheme.brandOf(context);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
       decoration: BoxDecoration(
         color: WebTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(12),
@@ -194,7 +205,7 @@ class CustomFormWidgets {
           dropdownColor: WebTheme.surfaceOf(context),
           iconEnabledColor: accent,
           style: TextStyle(
-            fontSize: 14,
+            fontSize: _fieldFont,
             fontWeight: FontWeight.w700,
             color: ink,
           ),
@@ -205,9 +216,9 @@ class CustomFormWidgets {
                 child: Text(
                   labels?[item] ?? item,
                   style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: accent,
+                    fontSize: _fieldFont,
+                    fontWeight: FontWeight.w600,
+                    color: dataColor(context),
                   ),
                 ),
               );
@@ -220,9 +231,9 @@ class CustomFormWidgets {
                   child: Text(
                     labels?[item] ?? item,
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: _fieldFont,
                       fontWeight: FontWeight.w600,
-                      color: ink,
+                      color: dataColor(context),
                     ),
                   ),
                 ),
@@ -240,7 +251,7 @@ class CustomFormWidgets {
     VoidCallback? onTap,
     bool enabled = true,
   }) {
-    return TextField(
+    return Builder(builder: (context) => TextField(
       controller: controller,
       readOnly: true,
       enabled: enabled,
@@ -251,10 +262,8 @@ class CustomFormWidgets {
           color: enabled ? const Color.fromARGB(255, 25, 77, 38) : Colors.grey,
           size: 15,
         ),
-        contentPadding: const EdgeInsets.symmetric(
-          vertical: 14,
-          horizontal: 12,
-        ),
+        isDense: true,
+        contentPadding: _fieldPadding,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: Color.fromARGB(255, 25, 77, 38)),
@@ -269,9 +278,11 @@ class CustomFormWidgets {
         ),
       ),
       style: TextStyle(
-        color: enabled ? const Color.fromARGB(255, 25, 77, 38) : Colors.grey,
+        fontSize: _fieldFont,
+        fontWeight: FontWeight.w600,
+        color: enabled ? dataColor(context) : dataColor(context).withValues(alpha: 0.65),
       ),
-    );
+    ));
   }
 
   static Widget timeField({
@@ -279,7 +290,7 @@ class CustomFormWidgets {
     VoidCallback? onTap,
     bool enabled = true,
   }) {
-    return TextField(
+    return Builder(builder: (context) => TextField(
       controller: controller,
       readOnly: true,
       enabled: enabled,
@@ -290,10 +301,8 @@ class CustomFormWidgets {
           color: enabled ? const Color.fromARGB(255, 25, 77, 38) : Colors.grey,
           size: 18,
         ),
-        contentPadding: const EdgeInsets.symmetric(
-          vertical: 14,
-          horizontal: 12,
-        ),
+        isDense: true,
+        contentPadding: _fieldPadding,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: Color.fromARGB(255, 25, 77, 38)),
@@ -308,8 +317,10 @@ class CustomFormWidgets {
         ),
       ),
       style: TextStyle(
-        color: enabled ? const Color.fromARGB(255, 25, 77, 38) : Colors.grey,
+        fontSize: _fieldFont,
+        fontWeight: FontWeight.w600,
+        color: enabled ? dataColor(context) : dataColor(context).withValues(alpha: 0.65),
       ),
-    );
+    ));
   }
 }
