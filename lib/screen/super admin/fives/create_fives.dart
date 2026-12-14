@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+import 'package:staff_work_track/core/theme/theme_provider.dart';
+import 'package:staff_work_track/screen/authen/login_selection.dart';
+import 'package:staff_work_track/services/auth_service.dart';
 import 'package:staff_work_track/Models/getusers.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
 import 'package:staff_work_track/core/theme/web_theme.dart';
@@ -405,6 +409,46 @@ class _FiveSpointsState extends State<FiveSpoints>
     });
   }
 
+  Future<void> _logout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Logout'),
+        content: const Text('Do you want to log out?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Logout'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await AuthService.logout();
+      if (!mounted) return;
+      context.read<ThemeProvider>().applyRole(null);
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginSelection()),
+        (route) => false,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _toast('Logout failed. Please try again.', isError: true);
+    }
+  }
+
+  Widget _logoutButton() {
+    return OutlinedButton.icon(
+      onPressed: _logout,
+      icon: const Icon(Icons.logout_rounded, size: 18),
+      label: const Text('Logout'),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     final web = WebPushedChrome.isWeb(context);
@@ -427,12 +471,14 @@ class _FiveSpointsState extends State<FiveSpoints>
                   fontSize: 17,
                 ),
               ),
-              leading: IconButton(
-                onPressed: () {
-                  if (Navigator.canPop(context)) Navigator.pop(context);
-                },
-                icon: Icon(Icons.arrow_back_ios_new, size: 18, color: ink),
-              ),
+              automaticallyImplyLeading: false,
+              actions: [
+                IconButton(
+                  tooltip: 'Logout',
+                  onPressed: _logout,
+                  icon: Icon(Icons.logout_rounded, size: 20, color: ink),
+                ),
+              ],
               bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(1),
                 child: Container(height: 1, color: line),
@@ -571,6 +617,8 @@ class _FiveSpointsState extends State<FiveSpoints>
         Expanded(child: titleBlock),
         const SizedBox(width: 16),
         _segmentTabs(),
+        const SizedBox(width: 16),
+        _logoutButton(),
       ],
     );
   }
