@@ -39,13 +39,30 @@ jobs:
       - name: Build Flutter Web
         run: flutter build web --release --no-wasm-dry-run
 
-      # 6. Create ZIP
+      # 6. Verify Flutter build
+      - name: Verify Flutter build
+        run: |
+          echo "================================"
+          echo "SOURCE COMMIT: $GITHUB_SHA"
+          echo "================================"
+
+          echo "BUILD VERSION:"
+          cat build/web/version.json
+
+          echo "MAIN DART JS HASH:"
+          sha256sum build/web/main.dart.js
+
+          echo "BOOTSTRAP HASH:"
+          sha256sum build/web/flutter_bootstrap.js
+        # 7. Create frontend ZIP
       - name: Create frontend ZIP
         run: |
+          set -e
           cd build/web
           zip -qr ../workpulse-frontend.zip .
-
-      # 7. Debug GitHub OIDC identity
+          cd ../..
+          ls -lh build/workpulse-frontend.zip
+      # 8. Debug GitHub OIDC identity
       - name: Debug GitHub OIDC identity
         shell: bash
         run: |
@@ -66,7 +83,7 @@ jobs:
           echo "GitHub OIDC identity:"
           echo "$PAYLOAD" | jq '{iss, aud, sub}'
 
-      # 8. Configure AWS credentials using OIDC
+      # 9. Configure AWS credentials using OIDC
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -74,12 +91,12 @@ jobs:
           aws-region: ap-south-1
           audience: sts.amazonaws.com
 
-      # 9. Verify AWS authentication
+      # 10. Verify AWS authentication
       - name: Verify AWS identity
         run: |
           aws sts get-caller-identity
 
-      # 10. Upload frontend ZIP to S3
+      # 11. Upload frontend ZIP to S3
       - name: Upload frontend to S3
         env:
           S3_BUCKET: workpulse-document-storage-364238922238-ap-south-1-an
@@ -96,7 +113,7 @@ jobs:
 
           echo "Frontend uploaded successfully"
 
-      # 11. Deploy frontend to EC2 using SSM
+      # 12. Deploy frontend to EC2 using SSM
       - name: Deploy frontend to AWS EC2
         env:
           EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
@@ -153,6 +170,14 @@ jobs:
                 "sudo rm -f \"$ZIP\"",
 
                 "test -s \"$TARGET/index.html\"",
+
+                "echo \"$SHA\" | sudo tee \"$TARGET/.last_build_id\" >/dev/null",
+
+                "echo DEPLOYED_COMMIT:",
+                "cat \"$TARGET/.last_build_id\"",
+
+                "echo DEPLOYED_MAIN_JS_HASH:",
+                "sha256sum \"$TARGET/main.dart.js\"",
 
                 "echo Frontend deployment successful"
               ]
