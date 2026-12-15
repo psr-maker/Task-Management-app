@@ -13,7 +13,7 @@ class ApiConstants {
   // publish api Hostinger
 
   // static const String apiurl = "http://168.231.121.19:5000/api";
-  // // static const String Uploaded= "http://168.231.121.19:5000/";
+   // static const String Uploaded= "http://168.231.121.19:5000/";
 
   static const String apiurl = "https://staff.poornasreecloud.com/api";
   static const String Uploaded = "https://staff.poornasreecloud.com";
