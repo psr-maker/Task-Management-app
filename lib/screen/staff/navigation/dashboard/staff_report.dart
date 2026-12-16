@@ -774,7 +774,11 @@ class _StaffReportState extends State<StaffReport> {
     final storedTotal = _n(widget.summary[totalKey]);
     final pendingIncludesOverdue =
         storedTotal == completed + pending && overdue <= pending;
-    final pendingShown = pendingIncludesOverdue ? pending : pending + overdue;
+    final overdueAlreadySeparate =
+        storedTotal == completed + pending + overdue;
+    final pendingShown = pendingIncludesOverdue || overdueAlreadySeparate
+        ? pending
+        : pending + overdue;
     final total = storedTotal > 0 ? storedTotal : completed + pendingShown;
     return _WorkTotals(
       total: total,

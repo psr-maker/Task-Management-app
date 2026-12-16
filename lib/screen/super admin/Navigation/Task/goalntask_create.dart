@@ -80,6 +80,9 @@ class _CreateTaskPageState extends State<Createtask> {
   final TextEditingController quantityController = TextEditingController();
   final TextEditingController startTimeController = TextEditingController();
   final TextEditingController endTimeController = TextEditingController();
+  final TextEditingController _repeatUntilController = TextEditingController();
+  bool _repeatDaily = false;
+  DateTime? _repeatUntil;
   TimeOfDay? startTime;
   TimeOfDay? endTime;
   bool _allowSubtasks = false;
@@ -197,6 +200,7 @@ class _CreateTaskPageState extends State<Createtask> {
     quantityController.dispose();
     startTimeController.dispose();
     endTimeController.dispose();
+    _repeatUntilController.dispose();
     for (final share in _quantityShares) {
       share.dispose();
     }
@@ -813,6 +817,14 @@ class _CreateTaskPageState extends State<Createtask> {
             dueDate = null;
             dueDateController.clear();
           }
+          if (_repeatUntil != null && _repeatUntil!.isBefore(createdDate!)) {
+            _repeatUntil = null;
+            _repeatUntilController.clear();
+          }
+          if (_repeatDaily) {
+            dueDate = createdDate;
+            dueDateController.text = TimeUtils.formatDate(createdDate!);
+          }
         } else {
           dueDate = picked;
         }
@@ -840,7 +852,7 @@ class _CreateTaskPageState extends State<Createtask> {
         descriController.text.isEmpty ||
         selectedPriority == null ||
         createdDate == null ||
-        dueDate == null ||
+        (!_repeatDaily && dueDate == null) ||
         (selectedPerformanceType == "Qty" && quantityController.text.isEmpty)) {
       showTopMessage("Please fill the All Fields", isError: true);
       return;
@@ -861,7 +873,7 @@ class _CreateTaskPageState extends State<Createtask> {
       }
     }
 
-    if (dueDate!.isBefore(createdDate!)) {
+    if (!_repeatDaily && dueDate!.isBefore(createdDate!)) {
       showTopMessage(
         "Task due date cannot be before start date",
         isError: true,
@@ -919,44 +931,205 @@ class _CreateTaskPageState extends State<Createtask> {
       }
     }
 
+    final dates = _taskDatesToCreate();
+    if (dates == null) return;
+
+    if (dates.length > 1) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Create daily tasks'),
+          content: Text(
+            'This will create ${dates.length} tasks, one for each day from '
+            '${TimeUtils.formatDate(dates.first.start)} to '
+            '${TimeUtils.formatDate(dates.last.start)}.\n\n'
+            'Each task starts and is due on that same day, and keeps the same '
+            'name, staff, time and quantity.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Create'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
     setState(() => _isLoading = true);
 
     final int? quantity = selectedPerformanceType == "Qty"
         ? int.tryParse(quantityController.text)
         : null;
 
-    bool success = await SuperAdminService.createTask(
-      task: nameController.text,
-      description: descriController.text,
-      priority: selectedPriority!,
-      assignedAt: createdDate!,
-      dueDate: dueDate!,
-      goalCode: selectedGoalCode,
-      performanceType: selectedPerformanceType,
-      quantity: quantity,
-      startTime: startTime != null ? formatTimeOfDay(startTime!) : null,
-      endTime: endTime != null ? formatTimeOfDay(endTime!) : null,
-      assignedToIds: _taskAssignedIds.toList(),
-      quantitySplits: quantitySplits,
-      allowSubtasks: _allowSubtasks,
-      targetPercent: targetPercent,
-      percentDirection:
-          selectedPerformanceType == "Percent" ? _percentDirection : null,
-    );
+    var created = 0;
+    for (final day in dates) {
+      final success = await SuperAdminService.createTask(
+        task: nameController.text,
+        description: descriController.text,
+        priority: selectedPriority!,
+        assignedAt: day.start,
+        dueDate: day.due,
+        goalCode: selectedGoalCode,
+        performanceType: selectedPerformanceType,
+        quantity: quantity,
+        startTime: startTime != null ? formatTimeOfDay(startTime!) : null,
+        endTime: endTime != null ? formatTimeOfDay(endTime!) : null,
+        assignedToIds: _taskAssignedIds.toList(),
+        quantitySplits: quantitySplits,
+        allowSubtasks: _allowSubtasks,
+        targetPercent: targetPercent,
+        percentDirection:
+            selectedPerformanceType == "Percent" ? _percentDirection : null,
+      );
+      if (!success) break;
+      created++;
+    }
 
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
-    if (success) {
-      showTopMessage("Task Created Succesfully", isError: false);
+    if (created == dates.length) {
+      showTopMessage(
+        created == 1
+            ? "Task Created Succesfully"
+            : "$created daily tasks created successfully",
+        isError: false,
+      );
       await Future.delayed(const Duration(seconds: 3));
       if (mounted) {
         context.read<DataRefreshNotifier>().refreshTasks();
         context.read<DataRefreshNotifier>().refreshGoals();
         Navigator.pop(context, true);
       }
+    } else if (created > 0) {
+      showTopMessage(
+        "Created $created of ${dates.length} tasks. The rest failed.",
+        isError: true,
+      );
+      context.read<DataRefreshNotifier>().refreshTasks();
     } else {
       showTopMessage("Failed to create Task", isError: true);
     }
+  }
+
+  DateTime _day(DateTime value) => DateTime(value.year, value.month, value.day);
+
+  /// One start/due pair. With daily repeat, one task per day from the start
+  /// date through the "repeat until" date. Each of those tasks starts and is
+  /// due on that same day.
+  List<({DateTime start, DateTime due})>? _taskDatesToCreate() {
+    final start = _day(createdDate!);
+    if (!_repeatDaily) return [(start: createdDate!, due: dueDate!)];
+
+    if (_repeatUntil == null) {
+      showTopMessage("Choose the date to repeat until", isError: true);
+      return null;
+    }
+    final until = _day(_repeatUntil!);
+    if (until.isBefore(start)) {
+      showTopMessage("Repeat until cannot be before the start date", isError: true);
+      return null;
+    }
+
+    final days = until.difference(start).inDays + 1;
+    if (days > 62) {
+      showTopMessage("Repeat can create at most 62 daily tasks", isError: true);
+      return null;
+    }
+    if (goalStartDate != null && start.isBefore(_day(goalStartDate!))) {
+      showTopMessage("Start date cannot be before the goal start date", isError: true);
+      return null;
+    }
+    if (goalDueDate != null && until.isAfter(_day(goalDueDate!))) {
+      showTopMessage(
+        "Repeat until cannot be after the goal due date",
+        isError: true,
+      );
+      return null;
+    }
+
+    final dates = <({DateTime start, DateTime due})>[];
+    for (var i = 0; i < days; i++) {
+      final day = start.add(Duration(days: i));
+      dates.add((start: day, due: day));
+    }
+    return dates;
+  }
+
+  Future<void> _pickRepeatUntil() async {
+    final start = createdDate ?? DateTime.now();
+    var first = _day(start);
+    var last = DateTime(2100);
+    if (goalDueDate != null) {
+      last = _day(goalDueDate!);
+      if (last.isBefore(first)) last = first;
+    }
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _repeatUntil ?? first,
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked == null) return;
+    setState(() {
+      _repeatUntil = picked;
+      _repeatUntilController.text = TimeUtils.formatDate(picked);
+    });
+  }
+
+  Widget _repeatDailyFields({required bool web}) {
+    final toggle = SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      title: const Text(
+        'Create this task again every day',
+        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+      subtitle: const Text(
+        'From the start date until the repeat date, each task starts and is due on that same day.',
+        style: TextStyle(fontSize: 12),
+      ),
+      value: _repeatDaily,
+      onChanged: (value) => setState(() {
+        _repeatDaily = value;
+        if (value && createdDate != null) {
+          dueDate = createdDate;
+          dueDateController.text = TimeUtils.formatDate(createdDate!);
+        }
+        if (!value) {
+          _repeatUntil = null;
+          _repeatUntilController.clear();
+        }
+      }),
+    );
+    if (!_repeatDaily) return toggle;
+    final until = web
+        ? _webBox(
+            'Repeat until',
+            _webTapField(
+              _repeatUntilController,
+              'Select last date',
+              Icons.event_repeat,
+              _pickRepeatUntil,
+            ),
+          )
+        : _labeled(
+            'Repeat until',
+            CustomFormWidgets.dateField(
+              controller: _repeatUntilController,
+              onTap: _pickRepeatUntil,
+            ),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [toggle, const SizedBox(height: 8), until],
+    );
   }
 
   Future<void> selectDate(
@@ -1750,15 +1923,29 @@ class _CreateTaskPageState extends State<Createtask> {
               () => _selectDate(context, createdDateController, true),
             ),
           ),
-          _webBox(
-            'Due date',
-            _webTapField(
-              dueDateController,
-              'Select due date',
-              Icons.calendar_today,
-              () => _selectDate(context, dueDateController, false),
-            ),
-          ),
+          _repeatDaily
+              ? _webBox(
+                  'Due date',
+                  _webTapField(
+                    dueDateController,
+                    'Same as each day',
+                    Icons.calendar_today,
+                    () {},
+                  ),
+                )
+              : _webBox(
+                  'Due date',
+                  _webTapField(
+                    dueDateController,
+                    'Select due date',
+                    Icons.calendar_today,
+                    () => _selectDate(context, dueDateController, false),
+                  ),
+                ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: _repeatDailyFields(web: true),
         ),
         _webPair(
           _webBox(
@@ -2300,10 +2487,16 @@ class _CreateTaskPageState extends State<Createtask> {
             "Due Date",
             CustomFormWidgets.dateField(
               controller: dueDateController,
-              onTap: () => _selectDate(context, dueDateController, false),
+              onTap: _repeatDaily
+                  ? null
+                  : () => _selectDate(context, dueDateController, false),
+              enabled: !_repeatDaily,
             ),
           ),
         ),
+
+        const SizedBox(height: 12),
+        _repeatDailyFields(web: false),
 
         const SizedBox(height: 20),
         _row2(

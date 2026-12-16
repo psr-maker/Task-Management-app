@@ -64,6 +64,7 @@ class _OverallReportsTabState extends State<SuperAdminDashboard> {
       title: title,
       companyDepartments: companyDepartments,
       openReports: openReports,
+      year: selectedYear.year,
     );
   }
 

@@ -31,6 +31,7 @@ void openDashboardList(
   String? department,
   List<String>? departments,
   int? userId,
+  int? year,
   bool companyDepartments = false,
   bool openReports = false,
 }) {
@@ -51,6 +52,7 @@ void openDashboardList(
         department: department,
         departments: departments,
         userId: userId,
+        year: year,
       ),
   };
 
@@ -250,6 +252,7 @@ class WorkListPage extends StatefulWidget {
   final String? department;
   final List<String>? departments;
   final int? userId;
+  final int? year;
 
   const WorkListPage({
     super.key,
@@ -259,6 +262,7 @@ class WorkListPage extends StatefulWidget {
     this.department,
     this.departments,
     this.userId,
+    this.year,
   });
 
   @override
@@ -281,6 +285,7 @@ class _WorkListPageState extends State<WorkListPage> {
       department: widget.department,
       departments: widget.departments,
       userId: widget.userId,
+      year: widget.year,
     );
   }
 
@@ -302,6 +307,7 @@ Future<List<Map<String, dynamic>>> loadWorkItems({
   String? department,
   List<String>? departments,
   int? userId,
+  int? year,
 }) async {
     final scoped = departments
             ?.map((item) => item.trim())
@@ -346,6 +352,7 @@ Future<List<Map<String, dynamic>>> loadWorkItems({
     void addItem(Map<String, dynamic> item) {
       final id = _itemKey(item, kind);
       if (!seen.add(id)) return;
+      if (year != null && !_overlapsYear(item, year)) return;
       if (_matches(item, filter)) items.add(item);
     }
 
@@ -640,16 +647,9 @@ bool _matches(Map<String, dynamic> item, WorkStatusFilter filter) {
     case WorkStatusFilter.completed:
       return _isCompleted(item);
     case WorkStatusFilter.pending:
-      if (_isCompleted(item)) return false;
-      final status = AppHelpers.normalize((item['status'] ?? '').toString());
-      if (status == 'pending' ||
-          status == 'inprogress' ||
-          status == 'paused' ||
-          status == 'notstarted' ||
-          status == 'onhold') {
-        return true;
-      }
-      return !_isOverdue(item);
+      // Pending includes overdue items that are not completed, matching the
+      // dashboard pending count.
+      return !_isCompleted(item);
     case WorkStatusFilter.overdue:
       return _isOverdue(item);
     case WorkStatusFilter.dueSoon:
@@ -705,4 +705,23 @@ DateTime? _parseDate(dynamic value) {
 DateTime? _dateOnly(DateTime? value) {
   if (value == null) return null;
   return DateTime(value.year, value.month, value.day);
+}
+
+/// True when the item's start/due dates fall in [year], the same rule the
+/// dashboard count uses.
+bool _overlapsYear(Map<String, dynamic> item, int year) {
+  final start = _dateOnly(_parseDate(
+    item['startDate'] ??
+        item['StartDate'] ??
+        item['createdAt'] ??
+        item['Created_At'] ??
+        item['created_At'],
+  ));
+  final due = _dateOnly(_parseDate(item['dueDate']));
+  if (start == null && due == null) return true;
+  final from = start ?? due!;
+  final to = due ?? start!;
+  final yearStart = DateTime(year, 1, 1);
+  final yearEnd = DateTime(year + 1, 1, 1);
+  return from.isBefore(yearEnd) && !to.isBefore(yearStart);
 }

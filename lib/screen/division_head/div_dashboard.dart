@@ -74,6 +74,7 @@ class _DivDashboardState extends State<DivDashboard> {
       title: title,
       department: widget.department,
       departments: childDepartments,
+      year: selectedYear.year,
     );
   }
 

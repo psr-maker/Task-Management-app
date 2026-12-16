@@ -130,6 +130,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
       filter: filter,
       title: title,
       userId: widget.userid,
+      year: selectedYear.year,
     );
   }
 

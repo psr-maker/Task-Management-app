@@ -121,6 +121,7 @@ class _AdminState extends State<AdminDashboard> {
       filter: filter,
       title: title,
       department: widget.department,
+      year: selectedYear.year,
     );
   }
 
