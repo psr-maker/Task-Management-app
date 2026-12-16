@@ -119,6 +119,15 @@ class _ManagerOvertimeCreateState extends State<ManagerOvertimeCreate> {
       return;
     }
 
+    final chosen = DateTime.tryParse(_dateController.text.trim());
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (chosen == null ||
+        DateTime(chosen.year, chosen.month, chosen.day).isBefore(today)) {
+      showTopMessage("Overtime date cannot be a previous date", isError: true);
+      return;
+    }
+
     try {
       setState(() {
         loading = true;
@@ -207,7 +216,8 @@ class _ManagerOvertimeCreateState extends State<ManagerOvertimeCreate> {
   Future<void> pickDate() async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final firstDate = DateTime(now.year - 1, 1, 1);
+    // Overtime can be booked for today or a future date only.
+    final firstDate = today;
     final lastDate = DateTime(2050);
 
     var initialDate = today;
