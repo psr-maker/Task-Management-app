@@ -939,6 +939,10 @@ class AdminService {
     required String department,
     required String name,
     required List<int> memberIds,
+    required String zoneNo,
+    required String floor,
+    required int auditorId,
+    required int leaderId,
   }) async {
     final response = await http.post(
       Uri.parse("$baseUrl/Manager/fives-groups"),
@@ -946,6 +950,11 @@ class AdminService {
       body: jsonEncode({
         "department": department,
         "name": name,
+        "teamName": name,
+        "zoneNo": zoneNo,
+        "floor": floor,
+        "auditorId": auditorId,
+        "leaderId": leaderId,
         "memberIds": memberIds,
       }),
     );

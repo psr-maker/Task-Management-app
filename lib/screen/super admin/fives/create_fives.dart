@@ -45,8 +45,12 @@ class _FiveSpointsState extends State<FiveSpoints>
 
   final _pointsController = TextEditingController();
   final _groupNameController = TextEditingController();
+  final _zoneController = TextEditingController();
+  final _floorController = TextEditingController();
   final _deptSearchController = TextEditingController();
   final Set<int> _pickedMemberIds = {};
+  int? _auditorId;
+  int? _leaderId;
 
   List<Map<String, dynamic>> history = [];
   bool _historyLoading = false;
@@ -81,6 +85,8 @@ class _FiveSpointsState extends State<FiveSpoints>
     _tabs.dispose();
     _pointsController.dispose();
     _groupNameController.dispose();
+    _zoneController.dispose();
+    _floorController.dispose();
     _deptSearchController.dispose();
     super.dispose();
   }
@@ -145,7 +151,7 @@ class _FiveSpointsState extends State<FiveSpoints>
         }
       }
     }
-    return _deptUsers.where((u) => !taken.contains(u.userId)).toList();
+    return allUsers.where((u) => !taken.contains(u.userId)).toList();
   }
 
   String? get _selectedGroupName {
@@ -328,8 +334,22 @@ class _FiveSpointsState extends State<FiveSpoints>
     }
     await _ensureUsersLoaded();
     final name = _groupNameController.text.trim();
+    final zone = _zoneController.text.trim();
+    final floor = _floorController.text.trim();
+    if (zone.isEmpty || floor.isEmpty) {
+      _toast('Enter zone no and floor', isError: true);
+      return;
+    }
     if (name.isEmpty) {
-      _toast('Enter a group name', isError: true);
+      _toast('Enter a team name', isError: true);
+      return;
+    }
+    if (_auditorId == null) {
+      _toast('Select an auditor', isError: true);
+      return;
+    }
+    if (_leaderId == null) {
+      _toast('Select a leader', isError: true);
       return;
     }
     if (_pickedMemberIds.isEmpty) {
@@ -342,11 +362,18 @@ class _FiveSpointsState extends State<FiveSpoints>
       await AdminService.createFiveSGroup(
         department: selectedDept!,
         name: name,
-        memberIds: _pickedMemberIds.toList(),
+        zoneNo: zone,
+        floor: floor,
+        auditorId: _auditorId!,
+        leaderId: _leaderId!,
+        memberIds: {..._pickedMemberIds, _leaderId!}.toList(),
       );
       if (!mounted) return;
       _groupNameController.clear();
+      _zoneController.clear();
+      _floorController.clear();
       _pickedMemberIds.clear();
+      _leaderId = null;
       _toast('Group created', isError: false);
       await _loadGroups();
     } catch (e) {
@@ -939,10 +966,41 @@ class _FiveSpointsState extends State<FiveSpoints>
           ),
           const SizedBox(height: 14),
           TextField(
-            controller: _groupNameController,
-            decoration: _decoration(hint: 'Enter location or group name'),
+            controller: _zoneController,
+            decoration: _decoration(hint: 'Zone no'),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _floorController,
+            decoration: _decoration(hint: 'Floor'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _groupNameController,
+            decoration: _decoration(hint: 'Team name'),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Area / Dept: ${selectedDept ?? 'Select a department'}',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ink),
+          ),
+          const SizedBox(height: 10),
+          _personDropdown(
+            label: 'Auditor',
+            value: _auditorId,
+            users: allUsers,
+            onChanged: (id) => setState(() => _auditorId = id),
+          ),
+          const SizedBox(height: 10),
+          _personDropdown(
+            label: 'Leader',
+            value: _leaderId,
+            users: allUsers,
+            onChanged: (id) => setState(() => _leaderId = id),
+          ),
+          const SizedBox(height: 8),
+          Text('Members', style: TextStyle(fontSize: 12.5, color: muted)),
+          const SizedBox(height: 8),
           if (_usersLoading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 20),
@@ -960,7 +1018,11 @@ class _FiveSpointsState extends State<FiveSpoints>
                 final checked = _pickedMemberIds.contains(user.userId);
                 return FilterChip(
                   selected: checked,
-                  label: Text(user.name),
+                  label: Text(
+                    user.department.trim().isEmpty
+                        ? user.displayName
+                        : '${user.displayName} · ${user.department}',
+                  ),
                   showCheckmark: false,
                   selectedColor: brandSoft,
                   labelStyle: TextStyle(
@@ -1068,11 +1130,27 @@ class _FiveSpointsState extends State<FiveSpoints>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${g['name'] ?? 'Group'}',
+                            '${g['teamName'] ?? g['name'] ?? 'Group'}',
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
                               color: ink,
                             ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              if ('${g['zoneNo'] ?? ''}'.trim().isNotEmpty)
+                                'Zone ${g['zoneNo']}',
+                              if ('${g['floor'] ?? ''}'.trim().isNotEmpty)
+                                'Floor ${g['floor']}',
+                              if ('${g['department'] ?? ''}'.trim().isNotEmpty)
+                                '${g['department']}',
+                              if ('${g['leaderName'] ?? ''}'.trim().isNotEmpty)
+                                'Leader ${g['leaderName']}',
+                              if ('${g['auditorName'] ?? ''}'.trim().isNotEmpty)
+                                'Auditor ${g['auditorName']}',
+                            ].join(' · '),
+                            style: TextStyle(fontSize: 12, color: muted),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -1817,6 +1895,33 @@ class _FiveSpointsState extends State<FiveSpoints>
           ),
         );
       },
+    );
+  }
+
+  Widget _personDropdown({
+    required String label,
+    required int? value,
+    required List<UserModel> users,
+    required ValueChanged<int?> onChanged,
+  }) {
+    final ids = users.map((u) => u.userId).toSet();
+    return DropdownButtonFormField<int>(
+      value: ids.contains(value) ? value : null,
+      isExpanded: true,
+      decoration: _decoration(hint: label, label: label),
+      items: [
+        for (final user in users)
+          DropdownMenuItem(
+            value: user.userId,
+            child: Text(
+              user.department.trim().isEmpty
+                  ? user.displayName
+                  : '${user.displayName} · ${user.department}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: users.isEmpty ? null : onChanged,
     );
   }
 
