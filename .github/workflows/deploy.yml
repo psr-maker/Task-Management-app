@@ -206,7 +206,7 @@ jobs:
           echo "Preparing EC2 deployment..."
 
           DEPLOY_SCRIPT=$(cat <<'SCRIPT'
-          set -Eeuo pipefail
+          set -eu
 
           TARGET=/var/www/performanceapp
           NEW="/var/www/performanceapp-new-$SHA"
@@ -225,7 +225,7 @@ jobs:
             exit "$RESULT"
           }
 
-          trap cleanup ERR
+          trap cleanup EXIT
 
           echo "========== DOWNLOAD FRONTEND =========="
 
@@ -275,8 +275,7 @@ jobs:
           echo "DEPLOYED FILES:"
           sudo ls -lah "$TARGET" | head -20
 
-          trap - ERR
-
+          trap - EXIT
           sudo rm -rf "$BACKUP"
           sudo rm -f "$ZIP"
 
