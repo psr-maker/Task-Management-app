@@ -5,10 +5,15 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
   id-token: write
+
+concurrency:
+  group: workpulse-frontend-deployment
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
@@ -16,25 +21,30 @@ jobs:
 
     steps:
 
-
-      # 1. Checkout latest main source code
+      # 1. Checkout source code
       - name: Checkout source code
         uses: actions/checkout@v4
         with:
-          ref: main
           fetch-depth: 0
 
       # 2. Verify source commit
       - name: Verify source commit
         run: |
+          set -e
+
           echo "========== SOURCE COMMIT =========="
-          git rev-parse HEAD
-          git log -1 --format='%H %s'
+          echo "$GITHUB_SHA"
 
-          echo "========== LATEST MAIN COMMIT =========="
-          git rev-parse origin/main
+          ACTUAL_COMMIT=$(git rev-parse HEAD)
 
-          echo "========== COMMIT CHANGES =========="
+          echo "Checked out commit: $ACTUAL_COMMIT"
+
+          if [ "$ACTUAL_COMMIT" != "$GITHUB_SHA" ]; then
+            echo "ERROR: Source commit mismatch"
+            exit 1
+          fi
+
+          git log -1 --oneline
           git show --stat --oneline HEAD
 
       # 3. Install Flutter
@@ -43,18 +53,24 @@ jobs:
         with:
           flutter-version: '3.47.0'
           channel: stable
+          cache: true
 
       # 4. Clean and install dependencies
       - name: Clean Flutter project
         run: |
+          set -e
+
           flutter --version
           flutter clean
+
           rm -rf build
+
           flutter pub get
 
       # 5. Analyze Flutter code
       - name: Analyze Flutter code
-        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+        run: |
+          flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
       # 6. Build Flutter Web
       - name: Build Flutter Web
@@ -67,14 +83,20 @@ jobs:
           test -s build/web/main.dart.js
           test -s build/web/flutter_bootstrap.js
 
+          echo "Flutter build completed successfully"
+
       # 7. Verify Flutter build
       - name: Verify Flutter build
         run: |
+          set -e
+
           echo "========== SOURCE COMMIT =========="
           echo "$GITHUB_SHA"
 
           echo "========== BUILD VERSION =========="
-          cat build/web/version.json
+          if [ -f build/web/version.json ]; then
+            cat build/web/version.json
+          fi
 
           echo "========== MAIN JS HASH =========="
           sha256sum build/web/main.dart.js
@@ -82,10 +104,36 @@ jobs:
           echo "========== BOOTSTRAP HASH =========="
           sha256sum build/web/flutter_bootstrap.js
 
-          echo "========== BUILD TIMESTAMP =========="
-          date -u
+          echo "========== BUILD FILES =========="
+          du -sh build/web
 
-      # 8. Debug GitHub OIDC identity
+      # 8. Create frontend ZIP
+      - name: Create frontend ZIP
+        run: |
+          set -e
+
+          test -s build/web/index.html
+          test -s build/web/main.dart.js
+
+          mkdir -p build
+
+          cd build/web
+
+          zip -qr ../workpulse-frontend.zip .
+
+          cd ../..
+
+          echo "========== ZIP VERIFICATION =========="
+
+          test -s build/workpulse-frontend.zip
+
+          ls -lh build/workpulse-frontend.zip
+
+          unzip -tq build/workpulse-frontend.zip
+
+          echo "Frontend ZIP created successfully"
+
+      # 9. Debug GitHub OIDC identity
       - name: Debug GitHub OIDC identity
         shell: bash
         run: |
@@ -103,10 +151,9 @@ jobs:
 
           PAYLOAD=$(echo "$TOKEN" | cut -d '.' -f2 | tr '_-' '/+' | base64 -d 2>/dev/null)
 
-          echo "GitHub OIDC identity:"
           echo "$PAYLOAD" | jq '{iss, aud, sub}'
 
-      # 9. Configure AWS credentials using OIDC
+      # 10. Configure AWS credentials
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -114,99 +161,145 @@ jobs:
           aws-region: ap-south-1
           audience: sts.amazonaws.com
 
-      # 10. Verify AWS authentication
+      # 11. Verify AWS identity
       - name: Verify AWS identity
         run: |
+          set -e
           aws sts get-caller-identity
 
-      # 11. Upload frontend ZIP to S3
+      # 12. Upload frontend ZIP to S3
       - name: Upload frontend to S3
         env:
           S3_BUCKET: workpulse-document-storage-364238922238-ap-south-1-an
         run: |
           set -e
 
+          ZIP_FILE="build/workpulse-frontend.zip"
           S3_KEY="frontend-deploy/workpulse-${GITHUB_SHA}.zip"
 
-          aws s3 cp build/workpulse-frontend.zip \
+          test -s "$ZIP_FILE"
+
+          echo "Uploading frontend ZIP..."
+
+          aws s3 cp "$ZIP_FILE" \
             "s3://${S3_BUCKET}/${S3_KEY}" \
             --region ap-south-1
 
           echo "S3_KEY=${S3_KEY}" >> "$GITHUB_ENV"
 
-          echo "Frontend uploaded successfully"
+          echo "S3 upload completed: ${S3_KEY}"
 
-      # 12. Deploy frontend to EC2 using SSM
+      # 13. Deploy frontend to AWS EC2 using SSM
       - name: Deploy frontend to AWS EC2
         env:
           EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
           S3_BUCKET: workpulse-document-storage-364238922238-ap-south-1-an
+        shell: bash
         run: |
-          set -e
+          set -euo pipefail
 
-          # Validate EC2 instance ID
           if [ -z "$EC2_INSTANCE_ID" ]; then
             echo "EC2_INSTANCE_ID secret is missing"
             exit 1
           fi
 
-          # Prepare deployment commands
+          echo "Preparing EC2 deployment..."
+
+          DEPLOY_SCRIPT=$(cat <<'SCRIPT'
+          set -Eeuo pipefail
+
+          TARGET=/var/www/performanceapp
+          NEW="/var/www/performanceapp-new-$SHA"
+          BACKUP="/var/www/performanceapp-backup-$SHA"
+          ZIP="/tmp/workpulse-frontend-$SHA.zip"
+
+          cleanup() {
+            RESULT=$?
+
+            if [ -d "$BACKUP" ] && [ ! -d "$TARGET" ]; then
+              sudo mv "$BACKUP" "$TARGET"
+              echo "Previous frontend restored"
+            fi
+
+            sudo rm -rf "$NEW"
+            exit "$RESULT"
+          }
+
+          trap cleanup ERR
+
+          echo "========== DOWNLOAD FRONTEND =========="
+
+          aws s3 cp "s3://$BUCKET/$KEY" "$ZIP" \
+            --region ap-south-1
+
+          echo "========== PREPARE FRONTEND =========="
+
+          sudo rm -rf "$NEW"
+
+          sudo install -d -o ubuntu -g www-data "$NEW"
+
+          sudo unzip -q "$ZIP" -d "$NEW"
+
+          test -s "$NEW/index.html"
+          test -s "$NEW/main.dart.js"
+          test -s "$NEW/flutter_bootstrap.js"
+
+          echo "$SHA" | sudo tee "$NEW/.last_build_id" >/dev/null
+
+          sudo chown -R ubuntu:www-data "$NEW"
+
+          sudo find "$NEW" -type d -exec chmod 755 {} +
+          sudo find "$NEW" -type f -exec chmod 644 {} +
+
+          echo "========== BACKUP OLD FRONTEND =========="
+
+          if [ -d "$TARGET" ]; then
+            sudo mv "$TARGET" "$BACKUP"
+          fi
+
+          echo "========== ACTIVATE NEW FRONTEND =========="
+
+          sudo mv "$NEW" "$TARGET"
+
+          test -s "$TARGET/index.html"
+          test -s "$TARGET/main.dart.js"
+
+          echo "========== DEPLOYMENT VERIFICATION =========="
+
+          echo "DEPLOYED COMMIT:"
+          sudo cat "$TARGET/.last_build_id"
+
+          echo "DEPLOYED MAIN JS HASH:"
+          sudo sha256sum "$TARGET/main.dart.js"
+
+          echo "DEPLOYED FILES:"
+          sudo ls -lah "$TARGET" | head -20
+
+          trap - ERR
+
+          sudo rm -rf "$BACKUP"
+          sudo rm -f "$ZIP"
+
+          echo "WORKPULSE FRONTEND DEPLOYMENT SUCCESSFUL"
+          SCRIPT
+          )
+
           jq -n \
             --arg bucket "$S3_BUCKET" \
             --arg key "$S3_KEY" \
             --arg sha "$GITHUB_SHA" \
+            --arg script "$DEPLOY_SCRIPT" \
             '{
               commands: [
-                "set -eu",
-
-                ("BUCKET=" + ($bucket | @sh)),
-                ("KEY=" + ($key | @sh)),
-                ("SHA=" + ($sha | @sh)),
-
-                "TARGET=/var/www/performanceapp",
-                "NEW=/var/www/performanceapp-new-$SHA",
-                "BACKUP=/var/www/performanceapp-backup-$SHA",
-                "ZIP=/tmp/workpulse-frontend-$SHA.zip",
-
-                "aws s3 cp s3://$BUCKET/$KEY $ZIP --region ap-south-1",
-
-                "sudo rm -rf \"$NEW\"",
-                "sudo install -d -o ubuntu -g www-data \"$NEW\"",
-
-                "sudo unzip -q \"$ZIP\" -d \"$NEW\"",
-
-                "test -s \"$NEW/index.html\"",
-
-                "sudo chown -R ubuntu:www-data \"$NEW\"",
-                "sudo find \"$NEW\" -type d -exec chmod 755 {} +",
-                "sudo find \"$NEW\" -type f -exec chmod 644 {} +",
-
-                "if [ -d \"$TARGET\" ]; then sudo mv \"$TARGET\" \"$BACKUP\"; fi",
-
-                "if sudo mv \"$NEW\" \"$TARGET\"; then",
-                "  sudo rm -rf \"$BACKUP\"",
-                "else",
-                "  if [ -d \"$BACKUP\" ]; then sudo mv \"$BACKUP\" \"$TARGET\"; fi",
-                "  exit 1",
-                "fi",
-
-                "sudo rm -f \"$ZIP\"",
-
-                "test -s \"$TARGET/index.html\"",
-
-                "echo \"$SHA\" | sudo tee \"$TARGET/.last_build_id\" >/dev/null",
-
-                "echo DEPLOYED_COMMIT:",
-                "cat \"$TARGET/.last_build_id\"",
-
-                "echo DEPLOYED_MAIN_JS_HASH:",
-                "sha256sum \"$TARGET/main.dart.js\"",
-
-                "echo Frontend deployment successful"
+                ("export BUCKET=" + ($bucket | @sh) +
+                 "\nexport KEY=" + ($key | @sh) +
+                 "\nexport SHA=" + ($sha | @sh) +
+                 "\n" + $script)
               ]
             }' > commands.json
 
-          # Send SSM command
+          echo "Sending deployment command to EC2..."
+
           COMMAND_ID=$(aws ssm send-command \
             --instance-ids "$EC2_INSTANCE_ID" \
             --document-name "AWS-RunShellScript" \
@@ -217,7 +310,6 @@ jobs:
 
           echo "SSM Command ID: $COMMAND_ID"
 
-          # Wait for deployment
           STATUS="Pending"
 
           for attempt in $(seq 1 60); do
@@ -244,7 +336,8 @@ jobs:
             sleep 5
           done
 
-          # Display deployment output
+          echo "========== SSM DEPLOYMENT OUTPUT =========="
+
           aws ssm get-command-invocation \
             --command-id "$COMMAND_ID" \
             --instance-id "$EC2_INSTANCE_ID" \
@@ -252,8 +345,33 @@ jobs:
             --output json || true
 
           if [ "$STATUS" != "Success" ]; then
-            echo "Frontend deployment failed"
+            echo "EC2 frontend deployment failed"
             exit 1
           fi
 
           echo "WorkPulse frontend deployed successfully!"
+
+      # 14. Verify public website
+      - name: Verify public website
+        run: |
+          set -e
+
+          echo "Checking WorkPulse website..."
+
+          curl -fsS \
+            --retry 5 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            -o /dev/null \
+            -w "Homepage HTTP Status: %{http_code}\n" \
+            "https://staff.poornasreecloud.com/"
+
+          curl -fsS \
+            --retry 5 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            -o /dev/null \
+            -w "Flutter JS HTTP Status: %{http_code}\n" \
+            "https://staff.poornasreecloud.com/main.dart.js?verify=${GITHUB_SHA}"
+
+          echo "Public website verification completed"
