@@ -16,52 +16,75 @@ jobs:
 
     steps:
 
-      # 1. Checkout source code
+
+      # 1. Checkout latest main source code
       - name: Checkout source code
         uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
 
-      # 2. Install Flutter
+      # 2. Verify source commit
+      - name: Verify source commit
+        run: |
+          echo "========== SOURCE COMMIT =========="
+          git rev-parse HEAD
+          git log -1 --format='%H %s'
+
+          echo "========== LATEST MAIN COMMIT =========="
+          git rev-parse origin/main
+
+          echo "========== COMMIT CHANGES =========="
+          git show --stat --oneline HEAD
+
+      # 3. Install Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.0'
           channel: stable
 
-      # 3. Install dependencies
-      - name: Get dependencies
-        run: flutter pub get
+      # 4. Clean and install dependencies
+      - name: Clean Flutter project
+        run: |
+          flutter --version
+          flutter clean
+          rm -rf build
+          flutter pub get
 
-      # 4. Analyze Flutter code
+      # 5. Analyze Flutter code
       - name: Analyze Flutter code
         run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
 
-      # 5. Build Flutter Web
+      # 6. Build Flutter Web
       - name: Build Flutter Web
-        run: flutter build web --release --no-wasm-dry-run
-
-      # 6. Verify Flutter build
-      - name: Verify Flutter build
-        run: |
-          echo "================================"
-          echo "SOURCE COMMIT: $GITHUB_SHA"
-          echo "================================"
-
-          echo "BUILD VERSION:"
-          cat build/web/version.json
-
-          echo "MAIN DART JS HASH:"
-          sha256sum build/web/main.dart.js
-
-          echo "BOOTSTRAP HASH:"
-          sha256sum build/web/flutter_bootstrap.js
-        # 7. Create frontend ZIP
-      - name: Create frontend ZIP
         run: |
           set -e
-          cd build/web
-          zip -qr ../workpulse-frontend.zip .
-          cd ../..
-          ls -lh build/workpulse-frontend.zip
+
+          flutter build web --release --no-wasm-dry-run
+
+          test -s build/web/index.html
+          test -s build/web/main.dart.js
+          test -s build/web/flutter_bootstrap.js
+
+      # 7. Verify Flutter build
+      - name: Verify Flutter build
+        run: |
+          echo "========== SOURCE COMMIT =========="
+          echo "$GITHUB_SHA"
+
+          echo "========== BUILD VERSION =========="
+          cat build/web/version.json
+
+          echo "========== MAIN JS HASH =========="
+          sha256sum build/web/main.dart.js
+
+          echo "========== BOOTSTRAP HASH =========="
+          sha256sum build/web/flutter_bootstrap.js
+
+          echo "========== BUILD TIMESTAMP =========="
+          date -u
+
       # 8. Debug GitHub OIDC identity
       - name: Debug GitHub OIDC identity
         shell: bash
