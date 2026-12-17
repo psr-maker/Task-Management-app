@@ -68,6 +68,87 @@ Future<OvertimeEligibility> loadOvertimeEligibility() async {
   return OvertimeEligibility(ids, names);
 }
 
+int? _lowerIdsFor;
+List<UserModel>? _lowerUsersCache;
+DateTime? _lowerIdsAt;
+
+/// People in the same department with a lower role.
+/// A smaller position number is higher: positions 1, 2, and 3 can see position 4.
+Future<List<UserModel>> lowerPositionUsers({
+  required int userId,
+  String? department,
+}) async {
+  final cached = _lowerUsersCache;
+  final cachedAt = _lowerIdsAt;
+  if (cached != null &&
+      _lowerIdsFor == userId &&
+      cachedAt != null &&
+      DateTime.now().difference(cachedAt) < const Duration(minutes: 2)) {
+    return cached;
+  }
+  List<Role>? roles;
+  List<UserModel> users = const [];
+  try {
+    final loaded = await SuperAdminService.getRoles();
+    if (loaded.isNotEmpty) roles = loaded;
+  } catch (_) {}
+  try {
+    users = await SuperAdminService.getAllUsers();
+  } catch (_) {
+    return [];
+  }
+
+  UserModel? self;
+  for (final user in users) {
+    if (user.userId == userId) {
+      self = user;
+      break;
+    }
+  }
+  if (self == null) return [];
+
+  final dept = DivisionConfig.normalize(
+    self.department.trim().isNotEmpty ? self.department : (department ?? ''),
+  );
+  if (dept.isEmpty) return [];
+
+  final viewerPosition = AppRoles.positionOf(self.role, roles);
+  if (viewerPosition == null) return [];
+
+  final ranked = <({UserModel user, int position})>[];
+  for (final user in users) {
+    if (user.userId <= 0 || user.userId == userId) continue;
+    if (user.status.trim().toLowerCase() == 'inactive') continue;
+    if (DivisionConfig.normalize(user.department) != dept) continue;
+    final position = AppRoles.positionOf(user.role, roles);
+    if (position == null || position <= viewerPosition) continue;
+    ranked.add((user: user, position: position));
+  }
+  ranked.sort((a, b) {
+    final byPosition = a.position.compareTo(b.position);
+    if (byPosition != 0) return byPosition;
+    final aName = a.user.displayName.isEmpty ? a.user.name : a.user.displayName;
+    final bName = b.user.displayName.isEmpty ? b.user.name : b.user.displayName;
+    return aName.toLowerCase().compareTo(bName.toLowerCase());
+  });
+  final people = [for (final item in ranked) item.user];
+  _lowerIdsFor = userId;
+  _lowerUsersCache = people;
+  _lowerIdsAt = DateTime.now();
+  return people;
+}
+
+Future<Set<int>> lowerPositionUserIds({
+  required int userId,
+  String? department,
+}) async {
+  final people = await lowerPositionUsers(
+    userId: userId,
+    department: department,
+  );
+  return {for (final user in people) user.userId};
+}
+
 bool canAssignUser({
   required int? loginPosition,
   required UserModel user,

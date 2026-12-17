@@ -127,6 +127,18 @@ class _StaffReportState extends State<StaffReport> {
     'warningPoints',
     'WarningPoints',
   ];
+  static const _attitudeKeys = [
+    'attitudeScore',
+    'AttitudeScore',
+    'attitude',
+    'Attitude',
+  ];
+  static const _fiveSKeys = [
+    'fiveS',
+    'FiveS',
+    'fiveSPoints',
+    'FiveSPoints',
+  ];
 
   double? _optional(Map<String, dynamic>? item, List<String> keys) {
     if (item == null) return null;
@@ -156,13 +168,25 @@ class _StaffReportState extends State<StaffReport> {
   }
 
   double? _reportPerformance(Map<String, dynamic>? item) {
-    return _optional(item, const [
+    final stored = _optional(item, const [
       'performance',
       'Performance',
       'totalScore',
       'totalscore',
       'TotalScore',
     ]);
+    if (item == null) return stored;
+    final productivity = _recordProductivity(item);
+    final attitude = _optional(item, _attitudeKeys);
+    final fiveS = _optional(item, _fiveSKeys);
+    if (productivity == null && attitude == null && fiveS == null) {
+      return stored;
+    }
+    final built =
+        (productivity ?? 0) + (attitude ?? 0) + (fiveS ?? 0) - _first(item, _warningKeys);
+    if (stored == null) return built;
+    if ((fiveS ?? 0) > 0 && built > stored + 0.05) return built;
+    return stored;
   }
 
   double? _reportProductivity(Map<String, dynamic>? item) {
@@ -1717,20 +1741,12 @@ class _StaffReportState extends State<StaffReport> {
     }
     final play = motion;
     final selected = _find(widget.breakdown, _month);
-    final performance = _optional(selected, const [
-      'totalScore',
-      'totalscore',
-      'TotalScore',
-    ]);
+    final performance = _reportPerformance(selected);
     final productivity = _recordProductivity(selected);
     final task = _first(selected, const ['taskPoints', 'TaskPoints']);
     final goal = _first(selected, const ['goalPoints', 'GoalPoints']);
-    final attitude = _first(selected, const [
-      'attitudeScore',
-      'AttitudeScore',
-      'attitude',
-      'Attitude',
-    ]);
+    final attitude = _first(selected, _attitudeKeys);
+    final fiveS = _first(selected, _fiveSKeys);
     final taskPenalty = _first(selected, _taskPenaltyKeys);
     final warningPoints = _first(selected, _warningKeys);
     final both = task > 0 && goal > 0;
@@ -1749,8 +1765,8 @@ class _StaffReportState extends State<StaffReport> {
     final monthName = '${_names[_month - 1]} ${widget.year}';
     final hasWarning = _applied(warningPoints);
     final performanceNote = hasWarning
-        ? 'Productivity + attitude − warning penalty'
-        : 'Productivity + attitude';
+        ? 'Productivity + attitude + 5S − warning penalty'
+        : 'Productivity + attitude + 5S';
     return _panel(
       context,
       child: Column(
@@ -1822,6 +1838,14 @@ class _StaffReportState extends State<StaffReport> {
               attitude,
               null,
               15,
+              motion: play,
+            ),
+            _breakRow(
+              context,
+              '5S · 10',
+              fiveS,
+              null,
+              10,
               motion: play,
             ),
             if (hasWarning) _penaltyLine(context, 'Warning penalty', warningPoints),

@@ -51,6 +51,7 @@ class _FiveSpointsState extends State<FiveSpoints>
   final Set<int> _pickedMemberIds = {};
   int? _auditorId;
   int? _leaderId;
+  String _memberQuery = '';
 
   List<Map<String, dynamic>> history = [];
   bool _historyLoading = false;
@@ -140,26 +141,54 @@ class _FiveSpointsState extends State<FiveSpoints>
         .toList();
   }
 
-  List<UserModel> get _ungroupedUsers {
-    final taken = <int>{};
-    for (final g in groups) {
-      final ids = g['memberIds'];
-      if (ids is List) {
-        for (final id in ids) {
-          final parsed = int.tryParse('$id');
-          if (parsed != null) taken.add(parsed);
-        }
-      }
-    }
-    return allUsers.where((u) => !taken.contains(u.userId)).toList();
+  String? get _selectedGroupName {
+    final group = _selectedGroup;
+    if (group == null) return null;
+    final name = '${group['teamName'] ?? group['name'] ?? 'Group'}';
+    final zone = '${group['zoneNo'] ?? ''}'.trim();
+    final floor = '${group['floor'] ?? ''}'.trim();
+    final place = [
+      if (zone.isNotEmpty) 'Zone $zone',
+      if (floor.isNotEmpty) 'Floor $floor',
+    ].join(' · ');
+    if (place.isEmpty) return name;
+    return '$name · $place';
   }
 
-  String? get _selectedGroupName {
+  Map<String, dynamic>? get _selectedGroup {
     for (final g in groups) {
-      if (int.tryParse('${g['id']}') == selectedGroupId) {
-        return '${g['name'] ?? 'Group'}';
-      }
+      if (int.tryParse('${g['id']}') == selectedGroupId) return g;
     }
+    return null;
+  }
+
+  int? _leaderIdOf(Map<String, dynamic> group) {
+    return _readPositiveId(
+      group['leaderId'] ?? group['LeaderId'] ?? group['leaderUserId'],
+    );
+  }
+
+  List<int> _memberIdsOf(Map<String, dynamic> group) {
+    final raw = group['members'] ?? group['memberIds'] ?? group['MemberIds'];
+    if (raw is! List) return [];
+    final leaderId = _leaderIdOf(group);
+    final ids = <int>[];
+    for (final item in raw) {
+      final id = item is Map
+          ? _readPositiveId(
+              item['userId'] ?? item['UserId'] ?? item['id'] ?? item['Id'],
+            )
+          : _readPositiveId(item);
+      if (id == null || id == leaderId || ids.contains(id)) continue;
+      ids.add(id);
+    }
+    return ids;
+  }
+
+  int? _readPositiveId(dynamic value) {
+    if (value is int && value > 0) return value;
+    final parsed = int.tryParse('${value ?? ''}');
+    if (parsed != null && parsed > 0) return parsed;
     return null;
   }
 
@@ -192,6 +221,8 @@ class _FiveSpointsState extends State<FiveSpoints>
       selectedGroupId = null;
       groups = [];
       _pickedMemberIds.clear();
+      _leaderId = null;
+      _memberQuery = '';
       _groupNameController.clear();
     });
     if (dept != null) await _loadGroups();
@@ -302,12 +333,17 @@ class _FiveSpointsState extends State<FiveSpoints>
 
     setState(() => _saving = true);
     try {
+      final group = _selectedGroup;
+      final memberIds = group == null ? <int>[] : _memberIdsOf(group);
+      final leaderId = group == null ? null : _leaderIdOf(group);
       final result = await AdminService.saveFiveSPoints(
         dept: selectedDept!,
         month: selectedMonth,
         groupId: selectedGroupId!,
         points: points,
         year: selectedYear,
+        leaderId: leaderId,
+        memberIds: memberIds,
       );
       if (!mounted) return;
       final avg = result['departmentAverage'];
@@ -366,7 +402,7 @@ class _FiveSpointsState extends State<FiveSpoints>
         floor: floor,
         auditorId: _auditorId!,
         leaderId: _leaderId!,
-        memberIds: {..._pickedMemberIds, _leaderId!}.toList(),
+        memberIds: _pickedMemberIds.where((id) => id != _leaderId).toList(),
       );
       if (!mounted) return;
       _groupNameController.clear();
@@ -940,7 +976,15 @@ class _FiveSpointsState extends State<FiveSpoints>
   // ── Groups page ──────────────────────────────────────────────────────────
 
   Widget _groupsPage({required bool wide}) {
-    final available = _ungroupedUsers;
+    final query = _memberQuery.trim().toLowerCase();
+    final available = _deptUsers
+        .where(
+          (user) =>
+              user.userId != _leaderId &&
+              (query.isEmpty ||
+                  user.displayName.toLowerCase().contains(query)),
+        )
+        .toList();
     final pad = wide
         ? EdgeInsets.zero
         : const EdgeInsets.fromLTRB(16, 0, 16, 28);
@@ -995,11 +1039,26 @@ class _FiveSpointsState extends State<FiveSpoints>
           _personDropdown(
             label: 'Leader',
             value: _leaderId,
-            users: allUsers,
-            onChanged: (id) => setState(() => _leaderId = id),
+            users: _deptUsers,
+            onChanged: (id) => setState(() {
+              _leaderId = id;
+              if (id != null) _pickedMemberIds.remove(id);
+            }),
           ),
           const SizedBox(height: 8),
           Text('Members', style: TextStyle(fontSize: 12.5, color: muted)),
+          const SizedBox(height: 8),
+          TextField(
+            style: const TextStyle(
+              color: Colors.black,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+            decoration: _decoration(hint: 'Search members…').copyWith(
+              prefixIcon: Icon(Icons.search, size: 18, color: muted),
+            ),
+            onChanged: (value) => setState(() => _memberQuery = value),
+          ),
           const SizedBox(height: 8),
           if (_usersLoading)
             const Padding(
@@ -1009,7 +1068,11 @@ class _FiveSpointsState extends State<FiveSpoints>
           else if (!_usersLoaded)
             _hint('Staff list will load when you open Groups.')
           else if (available.isEmpty)
-            _hint('All staff in this department are already grouped.')
+            _hint(
+              query.isEmpty
+                  ? 'No staff in this department.'
+                  : 'No staff match that search.',
+            )
           else
             Wrap(
               spacing: 8,
@@ -1018,11 +1081,7 @@ class _FiveSpointsState extends State<FiveSpoints>
                 final checked = _pickedMemberIds.contains(user.userId);
                 return FilterChip(
                   selected: checked,
-                  label: Text(
-                    user.department.trim().isEmpty
-                        ? user.displayName
-                        : '${user.displayName} · ${user.department}',
-                  ),
+                  label: Text(user.displayName),
                   showCheckmark: false,
                   selectedColor: brandSoft,
                   labelStyle: TextStyle(
@@ -1081,7 +1140,9 @@ class _FiveSpointsState extends State<FiveSpoints>
           ),
           const SizedBox(height: 4),
           Text(
-            groups.isEmpty ? 'None yet' : '${groups.length} total',
+            groups.isEmpty
+                ? 'No groups in this department'
+                : '${groups.length} ${groups.length == 1 ? 'group' : 'groups'}',
             style: TextStyle(fontSize: 12.5, color: muted),
           ),
           const SizedBox(height: 14),
@@ -1096,6 +1157,11 @@ class _FiveSpointsState extends State<FiveSpoints>
             ...groups.map((g) {
               final id = int.tryParse('${g['id']}') ?? 0;
               final names = _memberNames(g);
+              final zone = '${g['zoneNo'] ?? ''}'.trim();
+              final floor = '${g['floor'] ?? ''}'.trim();
+              final leader = '${g['leaderName'] ?? ''}'.trim();
+              final auditor = '${g['auditorName'] ?? ''}'.trim();
+              final memberCount = g['memberCount'] ?? names.length;
               return Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 8),
@@ -1105,68 +1171,68 @@ class _FiveSpointsState extends State<FiveSpoints>
                   border: Border.all(color: line),
                   color: canvas,
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: brandSoft,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${g['memberCount'] ?? names.length}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: brand,
-                          fontSize: 13,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${g['teamName'] ?? g['name'] ?? 'Group'}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: brand,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              if (zone.isNotEmpty || floor.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  [
+                                    if (zone.isNotEmpty) 'Zone $zone',
+                                    if (floor.isNotEmpty) 'Floor $floor',
+                                  ].join('  ·  '),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF111111),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
-                      ),
+                        IconButton(
+                          tooltip: 'Remove group',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: id <= 0 || _saving
+                              ? null
+                              : () => _removeGroup(id),
+                          icon: Icon(
+                            Icons.delete_outline_rounded,
+                            color: muted,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${g['teamName'] ?? g['name'] ?? 'Group'}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: ink,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              if ('${g['zoneNo'] ?? ''}'.trim().isNotEmpty)
-                                'Zone ${g['zoneNo']}',
-                              if ('${g['floor'] ?? ''}'.trim().isNotEmpty)
-                                'Floor ${g['floor']}',
-                              if ('${g['department'] ?? ''}'.trim().isNotEmpty)
-                                '${g['department']}',
-                              if ('${g['leaderName'] ?? ''}'.trim().isNotEmpty)
-                                'Leader ${g['leaderName']}',
-                              if ('${g['auditorName'] ?? ''}'.trim().isNotEmpty)
-                                'Auditor ${g['auditorName']}',
-                            ].join(' · '),
-                            style: TextStyle(fontSize: 12, color: muted),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            names.isEmpty
-                                ? 'No members listed'
-                                : names.join(', '),
-                            style: TextStyle(fontSize: 12, color: muted),
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: 8),
+                    _groupMetaLine(
+                      'Leader',
+                      leader.isEmpty ? '—' : leader,
+                      const Color(0xFF0F766E),
                     ),
-                    IconButton(
-                      tooltip: 'Remove',
-                      onPressed:
-                          id <= 0 || _saving ? null : () => _removeGroup(id),
-                      icon: Icon(Icons.delete_outline_rounded, color: muted),
+                    _groupMetaLine(
+                      'Auditor',
+                      auditor.isEmpty ? '—' : auditor,
+                      const Color(0xFF1D4ED8),
+                    ),
+                    _groupMetaLine(
+                      'Members',
+                      names.isEmpty ? '$memberCount selected' : names.join(', '),
+                      const Color(0xFF9A3412),
                     ),
                   ],
                 ),
@@ -1655,6 +1721,12 @@ class _FiveSpointsState extends State<FiveSpoints>
     final id = int.tryParse('${g['id']}');
     final selected = id != null && id == selectedGroupId;
     final names = _memberNames(g);
+    final zone = '${g['zoneNo'] ?? ''}'.trim();
+    final floor = '${g['floor'] ?? ''}'.trim();
+    final place = [
+      if (zone.isNotEmpty) 'Zone $zone',
+      if (floor.isNotEmpty) 'Floor $floor',
+    ].join('  ·  ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: InkWell(
@@ -1685,15 +1757,32 @@ class _FiveSpointsState extends State<FiveSpoints>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${g['name'] ?? 'Group'}',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: ink),
+                      '${g['teamName'] ?? g['name'] ?? 'Group'}',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: brand,
+                        fontSize: 13,
+                      ),
                     ),
+                    if (place.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        place,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF111111),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(
                       names.isEmpty
                           ? '${g['memberCount'] ?? 0} members'
                           : names.join(', '),
-                      style: TextStyle(fontSize: 12, color: muted),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF111111),
+                      ),
                     ),
                   ],
                 ),
@@ -1729,6 +1818,40 @@ class _FiveSpointsState extends State<FiveSpoints>
               child: Text(action),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _groupMetaLine(String label, String value, Color labelColor) {
+    const black = Color(0xFF111111);
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 72,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: labelColor,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(
+                fontSize: 12.5,
+                height: 1.35,
+                fontWeight: FontWeight.w600,
+                color: black,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1898,30 +2021,98 @@ class _FiveSpointsState extends State<FiveSpoints>
     );
   }
 
+  String _personLabel(UserModel user) {
+    final name = user.displayName.isEmpty ? user.name : user.displayName;
+    if (user.department.trim().isEmpty) return name;
+    return '$name · ${user.department}';
+  }
+
   Widget _personDropdown({
     required String label,
     required int? value,
     required List<UserModel> users,
     required ValueChanged<int?> onChanged,
   }) {
-    final ids = users.map((u) => u.userId).toSet();
-    return DropdownButtonFormField<int>(
-      value: ids.contains(value) ? value : null,
-      isExpanded: true,
-      decoration: _decoration(hint: label, label: label),
-      items: [
-        for (final user in users)
-          DropdownMenuItem(
-            value: user.userId,
-            child: Text(
-              user.department.trim().isEmpty
-                  ? user.displayName
-                  : '${user.displayName} · ${user.department}',
-              overflow: TextOverflow.ellipsis,
+    const itemStyle = TextStyle(
+      color: Colors.black,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+    );
+    UserModel? selected;
+    for (final user in users) {
+      if (user.userId == value) selected = user;
+    }
+    return Autocomplete<UserModel>(
+      key: ValueKey('$label-${value ?? 0}-${users.length}'),
+      initialValue: TextEditingValue(
+        text: selected == null ? '' : _personLabel(selected),
+      ),
+      displayStringForOption: _personLabel,
+      optionsBuilder: (textEditingValue) {
+        final q = textEditingValue.text.trim().toLowerCase();
+        if (q.isEmpty) return users;
+        return users.where((user) {
+          final name = user.displayName.toLowerCase();
+          final dept = user.department.toLowerCase();
+          return name.contains(q) || dept.contains(q);
+        });
+      },
+      onSelected: (user) => onChanged(user.userId),
+      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+        return TextField(
+          controller: controller,
+          focusNode: focusNode,
+          style: itemStyle,
+          decoration: _decoration(
+            label: label,
+            hint: 'Search $label…',
+          ).copyWith(
+            prefixIcon: Icon(Icons.search, size: 18, color: muted),
+            suffixIcon: controller.text.isNotEmpty
+                ? IconButton(
+                    tooltip: 'Clear',
+                    icon: Icon(Icons.close, size: 16, color: muted),
+                    onPressed: () {
+                      controller.clear();
+                      onChanged(null);
+                    },
+                  )
+                : const Icon(Icons.arrow_drop_down, color: Colors.black),
+          ),
+          onChanged: (text) {
+            if (value != null &&
+                text.trim() != (selected == null ? '' : _personLabel(selected))) {
+              onChanged(null);
+            }
+          },
+        );
+      },
+      optionsViewBuilder: (context, onSelected, options) {
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 4,
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240, maxWidth: 420),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: options.length,
+                itemBuilder: (context, index) {
+                  final user = options.elementAt(index);
+                  return ListTile(
+                    dense: true,
+                    title: Text(_personLabel(user), style: itemStyle),
+                    onTap: () => onSelected(user),
+                  );
+                },
+              ),
             ),
           ),
-      ],
-      onChanged: users.isEmpty ? null : onChanged,
+        );
+      },
     );
   }
 

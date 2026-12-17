@@ -87,93 +87,137 @@ class AppMenuDrawer extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 16, 12, 20),
-              children: [
-                for (final entry in grouped.entries) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-                    child: Text(
-                      entry.key.toUpperCase(),
-                      style: TextStyle(
-                        color: WebTheme.mutedOf(context),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                  for (final item in entry.value)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Material(
-                        color: item.selected
-                            ? WebTheme.brand
-                            : WebTheme.surfaceOf(context),
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () {
-                            Navigator.pop(context);
-                            item.onTap();
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: item.selected
-                                        ? Colors.white
-                                        : WebTheme.brandSoftOf(context),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(
-                                    item.icon,
-                                    size: 18,
-                                    color: item.selected ? WebTheme.brand : iconColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    item.label,
-                                    style: TextStyle(
-                                      color: item.selected
-                                          ? Colors.white
-                                          : WebTheme.inkOf(context),
-                                      fontSize: 14,
-                                      fontWeight: item.selected
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right,
-                                  size: 18,
-                                  color: item.selected
-                                      ? Colors.white
-                                      : WebTheme.mutedOf(context),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ],
-            ),
+            child: _DrawerGroups(grouped: grouped, iconColor: iconColor),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _DrawerGroups extends StatefulWidget {
+  final Map<String, List<WebMenuItem>> grouped;
+  final Color iconColor;
+
+  const _DrawerGroups({required this.grouped, required this.iconColor});
+
+  @override
+  State<_DrawerGroups> createState() => _DrawerGroupsState();
+}
+
+class _DrawerGroupsState extends State<_DrawerGroups> {
+  String? _openGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 16, 12, 20),
+      children: [
+        for (final entry in widget.grouped.entries) ...[
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(() {
+                _openGroup = _openGroup == entry.key ? null : entry.key;
+              }),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.key.toUpperCase(),
+                        style: TextStyle(
+                          color: WebTheme.mutedOf(context),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      _openGroup == entry.key
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: WebTheme.mutedOf(context),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_openGroup == entry.key)
+            for (final item in entry.value)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: item.selected
+                      ? WebTheme.brand
+                      : WebTheme.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () {
+                      Navigator.pop(context);
+                      item.onTap();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: item.selected
+                                  ? Colors.white
+                                  : WebTheme.brandSoftOf(context),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              item.icon,
+                              size: 18,
+                              color: item.selected
+                                  ? WebTheme.brand
+                                  : widget.iconColor,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              item.label,
+                              style: TextStyle(
+                                color: item.selected
+                                    ? Colors.white
+                                    : WebTheme.inkOf(context),
+                                fontSize: 14,
+                                fontWeight: item.selected
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right,
+                            size: 18,
+                            color: item.selected
+                                ? Colors.white
+                                : WebTheme.mutedOf(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        ],
+      ],
     );
   }
 }

@@ -14,7 +14,10 @@ import 'package:staff_work_track/screen/admin/Navigation/dashbord/drawer/task%20
 import 'package:staff_work_track/screen/admin/Navigation/dashbord/manager_report.dart';
 import 'package:staff_work_track/screen/dashboard/dashboard_lists.dart';
 import 'package:staff_work_track/screen/division_head/div_compensation.dart';
+import 'package:staff_work_track/Models/getusers.dart';
 import 'package:staff_work_track/Models/warning_model.dart';
+import 'package:staff_work_track/screen/dashboard/team_goals.dart';
+import 'package:staff_work_track/utils/role_hierarchy.dart';
 import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/screen/division_head/div_leave_management.dart';
 import 'package:staff_work_track/screen/division_head/div_users.dart';
@@ -61,6 +64,7 @@ class _DivDashboardState extends State<DivDashboard> {
   String _roleTitle = '';
   List<Map<String, dynamic>> overdueTaskList = [];
   List<Map<String, dynamic>> overdueGoalList = [];
+  List<UserModel> _team = [];
 
   void _openList(
     DashboardListKind kind,
@@ -89,6 +93,20 @@ class _DivDashboardState extends State<DivDashboard> {
     _roleTitle = AppRoles.displayName(widget.role);
     _loadRoleTitle();
     _loadDepartments();
+    _loadTeam();
+  }
+
+  Future<void> _loadTeam() async {
+    try {
+      final people = await lowerPositionUsers(
+        userId: widget.userId,
+        department: widget.department,
+      );
+      if (!mounted) return;
+      setState(() => _team = people);
+    } catch (e) {
+      debugPrint('Team: $e');
+    }
   }
 
   Future<void> _loadRoleTitle() async {
@@ -657,6 +675,13 @@ class _DivDashboardState extends State<DivDashboard> {
     }
 
     return [
+      if (_team.isNotEmpty)
+        WebMenuItem(
+          icon: Icons.groups_rounded,
+          label: 'Team',
+          group: 'Work',
+          onTap: () => open(const TeamGoalsPage()),
+        ),
       WebMenuItem(
         icon: Icons.insights_rounded,
         label: 'Productivity Score',

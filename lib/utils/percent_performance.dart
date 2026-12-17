@@ -29,6 +29,26 @@ class PercentPerformance {
   static bool isDecrease(dynamic direction) =>
       (direction ?? '').toString().trim().toLowerCase() == 'decrease';
 
+  /// Points for a Percentage goal or task.
+  ///
+  /// Increase: normalScore * achieved / target.
+  /// Decrease: normalScore * target / achieved.
+  /// Returns null when the target is missing or not positive.
+  static double? points({
+    required dynamic direction,
+    required double? target,
+    required double? achieved,
+    required double normalScore,
+  }) {
+    if (target == null || achieved == null || target <= 0) return null;
+    if (isDecrease(direction)) {
+      if (achieved <= 0) return double.infinity;
+      return normalScore * target / achieved;
+    }
+    if (achieved < 0) return 0;
+    return normalScore * achieved / target;
+  }
+
   /// Returns "positive", "negative" or null when it cannot be judged.
   static String? result({
     required dynamic direction,

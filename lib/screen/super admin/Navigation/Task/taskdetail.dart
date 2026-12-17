@@ -2023,6 +2023,8 @@ class _TaskDetailsState extends State<TaskDetails> {
 
   Future<void> _completeSubtask(String taskCode) async {
     if (taskCode.isEmpty) return;
+    final confirmed = await confirmCompletedStatus(context);
+    if (!confirmed || !mounted) return;
     try {
       await AdminService.updateTaskStatus(
         taskCode: taskCode,
@@ -2088,6 +2090,8 @@ class _TaskDetailsState extends State<TaskDetails> {
   /// when the task has a Qty or Percent target.
   Future<void> _completeTask() async {
     if (task == null || _completing) return;
+    final confirmed = await confirmCompletedStatus(context);
+    if (!confirmed || !mounted) return;
     int? achievedQuantity;
     double? achievedPercent;
 
@@ -2139,6 +2143,8 @@ class _TaskDetailsState extends State<TaskDetails> {
 
   Future<void> _completeMainTask() async {
     if (task == null) return;
+    final confirmed = await confirmCompletedStatus(context);
+    if (!confirmed || !mounted) return;
     double? achievedPercent;
     if (_hasPercent && task!.targetPercent != null) {
       achievedPercent = await showAchievedPercentDialog(

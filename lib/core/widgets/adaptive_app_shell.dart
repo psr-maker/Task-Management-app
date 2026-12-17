@@ -288,7 +288,7 @@ class _ShellPopObserver extends NavigatorObserver {
   }
 }
 
-class _BrandSidebar extends StatelessWidget {
+class _BrandSidebar extends StatefulWidget {
   final String brandTitle;
   final List<NavItem> primaryItems;
   final int currentIndex;
@@ -316,6 +316,26 @@ class _BrandSidebar extends StatelessWidget {
     this.compact = false,
     this.onToggle,
   });
+
+  @override
+  State<_BrandSidebar> createState() => _BrandSidebarState();
+}
+
+class _BrandSidebarState extends State<_BrandSidebar> {
+  String? _openGroup;
+
+  bool get compact => widget.compact;
+  String? get viewTitle => widget.viewTitle;
+  String? get viewSubtitle => widget.viewSubtitle;
+  bool get selfView => widget.selfView;
+  String get brandTitle => widget.brandTitle;
+  List<NavItem> get primaryItems => widget.primaryItems;
+  int get currentIndex => widget.currentIndex;
+  String? get selectedMenu => widget.selectedMenu;
+  ValueChanged<int> get onPrimaryTap => widget.onPrimaryTap;
+  ValueChanged<WebMenuItem> get onMenuTap => widget.onMenuTap;
+  List<WebMenuItem> get items => widget.items;
+  VoidCallback? get onToggle => widget.onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -379,15 +399,24 @@ class _BrandSidebar extends StatelessWidget {
                     onTap: () => onPrimaryTap(i),
                   ),
                 for (final entry in grouped.entries) ...[
-                  SizedBox(height: compact ? 8 : 12),
-                  if (!compact) _groupLabel(entry.key),
-                  for (final item in entry.value)
-                    _tile(
-                      icon: item.icon,
-                      label: item.label,
-                      selected: item.selected || item.label == selectedMenu,
-                      onTap: () => onMenuTap(item),
+                  SizedBox(height: compact ? 8 : 4),
+                  if (!compact)
+                    _groupHeader(
+                      entry.key,
+                      open: _openGroup == entry.key,
+                      onTap: () => setState(() {
+                        _openGroup =
+                            _openGroup == entry.key ? null : entry.key;
+                      }),
                     ),
+                  if (compact || _openGroup == entry.key)
+                    for (final item in entry.value)
+                      _tile(
+                        icon: item.icon,
+                        label: item.label,
+                        selected: item.selected || item.label == selectedMenu,
+                        onTap: () => onMenuTap(item),
+                      ),
                 ],
               ],
             ),
@@ -483,6 +512,46 @@ class _BrandSidebar extends StatelessWidget {
           fontSize: 12,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+
+  Widget _groupHeader(
+    String text, {
+    required bool open,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        hoverColor: const Color(0x14FFFFFF),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  text.toUpperCase(),
+                  style: const TextStyle(
+                    color: Color(0xFFFFFFFF),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+              ),
+              Icon(
+                open
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                color: Colors.white70,
+                size: 18,
+              ),
+            ],
+          ),
         ),
       ),
     );

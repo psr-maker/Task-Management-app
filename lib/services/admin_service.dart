@@ -550,10 +550,10 @@ class AdminService {
           ? decoded
           : (decoded["result"] ?? decoded["tasks"] ?? decoded["data"] ?? []);
       final tasks = List<Map<String, dynamic>>.from(list);
-      for (final task in tasks) {
-        if (memberUserStatus(task, adminId) != null) continue;
+      await Future.wait(tasks.map((task) async {
+        if (memberUserStatus(task, adminId) != null) return;
         final code = (task["taskCode"] ?? task["TaskCode"] ?? "").toString();
-        if (code.isEmpty) continue;
+        if (code.isEmpty) return;
         try {
           final details = await SuperAdminService.getTaskByCode(code);
           final people = details["assignedTo"] ?? details["AssignedTo"];
@@ -579,7 +579,7 @@ class AdminService {
             task["status"] = status;
           }
         } catch (_) {}
-      }
+      }));
       return tasks;
     } else {
       throw Exception("Failed to load admin tasks");
@@ -1031,7 +1031,13 @@ class AdminService {
     required int groupId,
     required int points,
     int? year,
+    int? leaderId,
+    List<int> memberIds = const [],
   }) async {
+    final recipients = <int>{
+      ...memberIds.where((id) => id > 0),
+      if (leaderId != null && leaderId > 0) leaderId,
+    }.toList();
     final response = await http.post(
       Uri.parse("$baseUrl/Manager/fiveSpoints"),
       headers: await _authHeaders(),
@@ -1041,6 +1047,9 @@ class AdminService {
         "groupId": groupId,
         "year": year ?? DateTime.now().year,
         "points": points,
+        if (leaderId != null && leaderId > 0) "leaderId": leaderId,
+        "memberIds": memberIds.where((id) => id > 0).toList(),
+        "applyUserIds": recipients,
       }),
     );
 

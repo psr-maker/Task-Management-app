@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:staff_work_track/Models/getusers.dart';
 import 'package:staff_work_track/Models/warning_model.dart';
+import 'package:staff_work_track/screen/dashboard/team_goals.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
 import 'package:staff_work_track/utils/role_hierarchy.dart';
 import 'package:staff_work_track/core/responsive/web_shell_controller.dart';
@@ -73,6 +75,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
   List<WarningModel> userWarnings = [];
   int dueSoonGoals = 0;
   int dueSoonTasks = 0;
+  List<UserModel> _team = [];
   WebShellController? _shell;
   List<WebMenuItem>? _savedMenu;
   bool _savedLock = false;
@@ -148,6 +151,20 @@ class _StaffDashboardState extends State<StaffDashboard> {
     _loadTaskTiming();
     _loadWarnings();
     _loadDueSoon();
+    _loadTeam();
+  }
+
+  Future<void> _loadTeam() async {
+    try {
+      final people = await lowerPositionUsers(
+        userId: widget.userid,
+        department: widget.personDepartment,
+      );
+      if (!mounted) return;
+      setState(() => _team = people);
+    } catch (e) {
+      debugPrint('Team: $e');
+    }
   }
 
   Future<void> _loadDueSoon() async {
@@ -1018,6 +1035,13 @@ class _StaffDashboardState extends State<StaffDashboard> {
 
     final warningCount = userWarnings.length;
     return [
+      if (_team.isNotEmpty)
+        WebMenuItem(
+          icon: Icons.groups_rounded,
+          label: 'Team',
+          group: 'Work',
+          onTap: () => open(const TeamGoalsPage()),
+        ),
       if (widget.onBackToManager != null)
         WebMenuItem(
           icon: Icons.arrow_back_rounded,

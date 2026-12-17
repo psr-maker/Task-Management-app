@@ -11,7 +11,144 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+class ReportSheet {
+  final String name;
+  final String title;
+  final String subtitle;
+  final List<String> headers;
+  final List<List<String>> rows;
+  final Set<int> totalRows;
+
+  const ReportSheet({
+    required this.name,
+    required this.title,
+    required this.subtitle,
+    required this.headers,
+    required this.rows,
+    this.totalRows = const {},
+  });
+}
+
 class ReportExport {
+  static Future<String> saveWorkbook({
+    required String fileTitle,
+    required List<ReportSheet> sheets,
+  }) async {
+    if (sheets.isEmpty) {
+      throw Exception('Excel file could not be created');
+    }
+    final excel = Excel.createExcel();
+    final grid = Border(
+      borderStyle: BorderStyle.Thin,
+      borderColorHex: ExcelColor.fromHexString('FFD1D5DB'),
+    );
+    final titleStyle = CellStyle(
+      bold: true,
+      fontSize: 16,
+      fontColorHex: ExcelColor.fromHexString('FF111827'),
+    );
+    final subtitleStyle = CellStyle(
+      fontSize: 11,
+      fontColorHex: ExcelColor.fromHexString('FF4B5563'),
+    );
+    final headerStyle = CellStyle(
+      bold: true,
+      fontSize: 11,
+      fontColorHex: ExcelColor.white,
+      backgroundColorHex: ExcelColor.fromHexString('FF166534'),
+      horizontalAlign: HorizontalAlign.Left,
+      verticalAlign: VerticalAlign.Center,
+      leftBorder: grid,
+      rightBorder: grid,
+      topBorder: grid,
+      bottomBorder: grid,
+    );
+    final bodyStyle = CellStyle(
+      fontSize: 11,
+      fontColorHex: ExcelColor.black,
+      horizontalAlign: HorizontalAlign.Left,
+      verticalAlign: VerticalAlign.Center,
+      leftBorder: grid,
+      rightBorder: grid,
+      topBorder: grid,
+      bottomBorder: grid,
+    );
+    final shadedStyle = bodyStyle.copyWith(
+      backgroundColorHexVal: ExcelColor.fromHexString('FFF9FAFB'),
+    );
+    final totalStyle = CellStyle(
+      bold: true,
+      fontSize: 11,
+      fontColorHex: ExcelColor.fromHexString('FF14532D'),
+      backgroundColorHex: ExcelColor.fromHexString('FFDCFCE7'),
+      horizontalAlign: HorizontalAlign.Left,
+      verticalAlign: VerticalAlign.Center,
+      leftBorder: grid,
+      rightBorder: grid,
+      topBorder: grid,
+      bottomBorder: grid,
+    );
+
+    for (final spec in sheets) {
+      final sheet = excel[spec.name];
+      final widths = _excelColumnWidths(spec.headers, spec.rows);
+      sheet.updateCell(
+        CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0),
+        TextCellValue(spec.title),
+        cellStyle: titleStyle,
+      );
+      sheet.updateCell(
+        CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 1),
+        TextCellValue(spec.subtitle),
+        cellStyle: subtitleStyle,
+      );
+      _writeExcelRow(
+        sheet,
+        rowIndex: 3,
+        values: spec.headers,
+        columnCount: spec.headers.length,
+        widths: widths,
+        style: headerStyle,
+      );
+      for (var index = 0; index < spec.rows.length; index++) {
+        final style = spec.totalRows.contains(index)
+            ? totalStyle
+            : index.isOdd
+            ? shadedStyle
+            : bodyStyle;
+        _writeExcelRow(
+          sheet,
+          rowIndex: index + 4,
+          values: spec.rows[index],
+          columnCount: spec.headers.length,
+          widths: widths,
+          style: style,
+        );
+      }
+      for (var column = 0; column < widths.length; column++) {
+        sheet.setColumnWidth(column, widths[column]);
+      }
+      sheet.setRowHeight(0, 24);
+      sheet.setRowHeight(1, 18);
+    }
+
+    excel.delete('Sheet1');
+    excel.setDefaultSheet(sheets.first.name);
+
+    final bytes = excel.encode();
+    if (bytes == null) {
+      throw Exception('Excel file could not be created');
+    }
+    return _deliver(
+      name: _fileName(fileTitle, 'xlsx'),
+      data: Uint8List.fromList(bytes),
+      dialogTitle: 'Save Excel',
+      extensions: const ['xlsx'],
+      openMime:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+  }
+
   static Future<String> saveExcel({
     required String title,
     required List<String> headers,

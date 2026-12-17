@@ -101,9 +101,13 @@ bool showYearlyGoalTo(
   Map goal,
   int userId, {
   bool listedForUser = false,
+  Set<int> alsoUserIds = const {},
 }) {
   final assignees = yearlyAssigneeIds(goal);
-  if (assignees.isNotEmpty) return assignees.contains(userId);
+  if (assignees.isNotEmpty) {
+    if (assignees.contains(userId)) return true;
+    return assignees.any(alsoUserIds.contains);
+  }
   return listedForUser;
 }
 
@@ -114,9 +118,13 @@ bool showMonthGoalTo(
   Map goal,
   int userId, {
   bool listedForUser = false,
+  Set<int> alsoUserIds = const {},
 }) {
   final assignees = goalAssigneeIds(goal);
-  if (assignees.isNotEmpty) return assignees.contains(userId);
+  if (assignees.isNotEmpty) {
+    if (assignees.contains(userId)) return true;
+    return assignees.any(alsoUserIds.contains);
+  }
   return listedForUser;
 }
 

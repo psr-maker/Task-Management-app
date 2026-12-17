@@ -384,7 +384,8 @@ class _ProductivityCalculationPageState extends State<ProductivityCalculationPag
             ('Task points', '(Monthly task score ÷ 100) × task weight'),
             ('Goal points', '(Monthly goal score ÷ 100) × goal weight'),
             ('Productivity', 'Task points + goal points, maximum 85'),
-            ('Total', 'Productivity + attitude − warning penalty, maximum 100'),
+            ('5S', 'Group score ÷ 100 × 10, maximum 10. Same score for that group\'s leader and members.'),
+            ('Total', 'Productivity + attitude + 5S − warning penalty'),
           ],
           'Maximum 100',
         ),
@@ -1234,7 +1235,7 @@ class _ProductivityCalculationPageState extends State<ProductivityCalculationPag
 
           _calculationBox(
             'FINAL FORMULA',
-            'Productivity + Attitude − Warning penalty',
+            'Productivity + Attitude + 5S − Warning penalty',
             'MAXIMUM = 100',
           ),
         ],

@@ -1072,6 +1072,9 @@ class _TaskCardState extends State<Taskstatus> {
                                   );
                                   return;
                                 }
+                                final confirmed =
+                                    await confirmCompletedStatus(context);
+                                if (!mounted || !confirmed) return;
                                 await Future<void>.delayed(
                                   const Duration(milliseconds: 300),
                                 );
@@ -1193,6 +1196,32 @@ class _TaskCardState extends State<Taskstatus> {
       ),
     );
   }
+}
+
+/// Warns that Completed cannot be changed later. True when the user confirms.
+Future<bool> confirmCompletedStatus(BuildContext context) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    useRootNavigator: true,
+    builder: (ctx) => AlertDialog(
+      title: const Text("Mark as completed?"),
+      content: const Text(
+        "Once this is marked completed, the status cannot be changed.",
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text("Cancel"),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: WebTheme.brand),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text("Complete"),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
 }
 
 /// Asks for the achieved quantity when completing a Qty task.

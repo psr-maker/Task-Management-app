@@ -383,26 +383,20 @@ class AnnouncementService {
 
   static Future<List<WarningModel>> getWarnings() async {
     final token = await AuthService.getToken();
-    print("TOKEN: $token");
 
     final response = await http.get(
       Uri.parse("$baseUrl/Announcement/get-warnings"),
       headers: {
         "Content-Type": "application/json",
-        "Authorization": "Bearer $token",
+        if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
       },
     );
 
-    print("STATUS CODE: ${response.statusCode}");
-    print("BODY: ${response.body}");
-
-    if (response.statusCode == 200) {
-      final List<dynamic> data = jsonDecode(response.body);
-
-      return data.map((warning) => WarningModel.fromJson(warning)).toList();
-    } else {
-      throw Exception("Failed to load warnings");
+    if (response.statusCode == 200 || response.statusCode == 204) {
+      if (response.body.trim().isEmpty) return [];
+      return _parseWarnings(jsonDecode(response.body));
     }
+    throw Exception("Failed to load warnings");
   }
 
   static Future<List<WarningModel>> getHrWarnings() async {
@@ -442,9 +436,12 @@ class AnnouncementService {
       },
     );
 
-    if (response.statusCode == 200) {
+    if (response.statusCode == 200 || response.statusCode == 204) {
+      if (response.body.trim().isEmpty) return [];
       return _parseWarnings(jsonDecode(response.body));
     }
+    // No warnings for this person is an empty list. The caller can fall back.
+    if (response.statusCode == 404) return [];
     throw Exception("Failed to load warnings");
   }
 

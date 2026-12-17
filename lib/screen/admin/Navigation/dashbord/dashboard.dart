@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:staff_work_track/screen/staff/navigation/dashboard/my_profile_page.dart';
 import 'package:staff_work_track/core/widgets/load_error.dart';
+import 'package:staff_work_track/Models/getusers.dart';
 import 'package:staff_work_track/Models/warning_model.dart';
+import 'package:staff_work_track/screen/dashboard/team_goals.dart';
+import 'package:staff_work_track/utils/role_hierarchy.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
 import 'package:staff_work_track/core/widgets/app_menu_drawer.dart';
 import 'package:staff_work_track/core/responsive/web_shell_controller.dart';
@@ -12,6 +15,7 @@ import 'package:staff_work_track/screen/admin/Navigation/dashbord/manager_report
 import 'package:staff_work_track/screen/admin/Navigation/dashbord/drawer/attinbhvscore/scoredisplay.dart';
 import 'package:staff_work_track/screen/admin/Navigation/dashbord/drawer/company/hr_warnings.dart';
 import 'package:staff_work_track/screen/admin/Navigation/dashbord/drawer/company/leavlist_hr.dart';
+import 'package:staff_work_track/screen/admin/Navigation/dashbord/drawer/company/permissionlist_hr.dart';
 import 'package:staff_work_track/screen/admin/Navigation/dashbord/drawer/company/punchclist_account.dart';
 import 'package:staff_work_track/screen/admin/Navigation/dashbord/drawer/dept_compensation.dart/compen_list.dart';
 import 'package:staff_work_track/screen/admin/Navigation/dashbord/drawer/overtime/manage_overtime.dart';
@@ -89,6 +93,7 @@ class _AdminState extends State<AdminDashboard> {
   List<Map<String, dynamic>> overdueGoalList = [];
   bool isManagerView = true;
   String _roleTitle = '';
+  List<UserModel> _team = [];
 
   List<Map<String, dynamic>> _reportList(
     Map<String, dynamic> data,
@@ -135,6 +140,20 @@ class _AdminState extends State<AdminDashboard> {
     loadData();
     _fetchWarnings();
     _loadDueSoon();
+    _loadTeam();
+  }
+
+  Future<void> _loadTeam() async {
+    try {
+      final people = await lowerPositionUsers(
+        userId: widget.mngId,
+        department: widget.department,
+      );
+      if (!mounted) return;
+      setState(() => _team = people);
+    } catch (e) {
+      debugPrint('Team: $e');
+    }
   }
 
   @override
@@ -574,6 +593,13 @@ class _AdminState extends State<AdminDashboard> {
         AppRoles.isManager(widget.role);
 
     return [
+      if (_team.isNotEmpty)
+        WebMenuItem(
+          icon: Icons.groups_rounded,
+          label: 'Team',
+          group: 'Work',
+          onTap: () => open(const TeamGoalsPage()),
+        ),
       if (widget.onBack != null)
         WebMenuItem(
           icon: Icons.arrow_back_rounded,
@@ -660,6 +686,12 @@ class _AdminState extends State<AdminDashboard> {
           label: 'Leave Reports',
           group: 'Administration',
           onTap: () => open(const HrLeaves()),
+        ),
+        WebMenuItem(
+          icon: Icons.av_timer_rounded,
+          label: 'Permission Reports',
+          group: 'Administration',
+          onTap: () => open(const HrPermissions()),
         ),
       ],
       if (isHRManager) ...[

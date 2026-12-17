@@ -1,4 +1,5 @@
 import 'package:staff_work_track/utils/goal_quantity.dart';
+import 'package:staff_work_track/utils/percent_performance.dart';
 import 'package:staff_work_track/utils/time_utils.dart';
 
 const int taskScoreMax = 90;
@@ -12,6 +13,9 @@ int calculateTaskScore({
   required DateTime startDate,
   int? targetQuantity,
   int? completedQuantity,
+  double? targetPercent,
+  double? achievedPercent,
+  String? percentDirection,
 }) {
   if (completedDate == null) return 0;
 
@@ -29,6 +33,19 @@ int calculateTaskScore({
   };
 
   var normalScore = (timeScore + priorityBonus).clamp(50, taskScoreMax);
+
+  if (targetPercent != null) {
+    if (achievedPercent == null) return 0;
+    final raw = PercentPerformance.points(
+      direction: percentDirection,
+      target: targetPercent,
+      achieved: achievedPercent,
+      normalScore: normalScore.toDouble(),
+    );
+    if (raw == null) return normalScore;
+    if (raw.isInfinite) return taskScoreMax;
+    return _roundAwayFromZero(raw).clamp(0, taskScoreMax);
+  }
 
   if (targetQuantity == null) return normalScore;
   if (completedQuantity == null) return 0;
@@ -69,9 +86,10 @@ int? taskSystemScore(Map task, {int? userId}) {
   final type = (task['performanceType'] ?? task['PerformanceType'] ?? '')
       .toString()
       .toLowerCase();
+  final isPercent = type == 'percent';
   final memberTarget = userId == null ? null : memberShareQuantity(task, userId);
   final memberDone = userId == null ? null : memberShareCompleted(task, userId);
-  if (memberTarget != null) {
+  if (!isPercent && memberTarget != null) {
     target = memberTarget;
     done = memberDone ?? 0;
   } else if (type == 'qty' ||
@@ -104,8 +122,21 @@ int? taskSystemScore(Map task, {int? userId}) {
       task['endTime'] ?? task['EndTime'],
     ),
     startDate: start,
-    targetQuantity: target,
-    completedQuantity: done,
+    targetQuantity: isPercent ? null : target,
+    completedQuantity: isPercent ? null : done,
+    targetPercent: isPercent
+        ? PercentPerformance.toDouble(
+            task['targetPercent'] ?? task['TargetPercent'],
+          )
+        : null,
+    achievedPercent: isPercent
+        ? PercentPerformance.toDouble(
+            task['achievedPercent'] ?? task['AchievedPercent'],
+          )
+        : null,
+    percentDirection: isPercent
+        ? (task['percentDirection'] ?? task['PercentDirection'])?.toString()
+        : null,
   );
 }
 

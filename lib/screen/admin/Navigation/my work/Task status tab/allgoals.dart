@@ -158,19 +158,34 @@ class _AllgoalsState extends State<Allgoals> {
     final userId = int.tryParse(JwtHelper.getuid(token)?.toString() ?? "");
     if (userId == null) return [];
 
-    List<dynamic> mine = [];
-    try {
-      mine = await AdminService.getusergoalbyid(userId);
-    } catch (e) {
-      debugPrint(e.toString());
-    }
+    final goalFuture = () async {
+      try {
+        return await AdminService.getusergoalbyid(userId);
+      } catch (e) {
+        debugPrint(e.toString());
+        return <dynamic>[];
+      }
+    }();
+    final detailedFuture = () async {
+      try {
+        return await SuperAdminService.getGoals();
+      } catch (e) {
+        debugPrint(e.toString());
+        return <dynamic>[];
+      }
+    }();
+    final taskFuture = () async {
+      try {
+        return await AdminService.getAdminTasks(userId);
+      } catch (e) {
+        debugPrint(e.toString());
+        return <Map<String, dynamic>>[];
+      }
+    }();
 
-    List<dynamic> detailed = [];
-    try {
-      detailed = await SuperAdminService.getGoals();
-    } catch (e) {
-      debugPrint(e.toString());
-    }
+    final mine = await goalFuture;
+    final detailed = await detailedFuture;
+    final tasks = await taskFuture;
 
     final byCode = _quantityByCode(detailed);
     final merged = _mergeGoalLists([mine, detailed]);
@@ -181,14 +196,13 @@ class _AllgoalsState extends State<Allgoals> {
       listedYearlyKeys: _listedYearlyKeys(mine),
     );
     for (final goal in goals) {
-      _keepLoginUserTasks(goal, byCode, userId);
+      _keepLoginUserTasks(goal, byCode, {userId});
     }
 
     await _attachRelatedTasks(
       goals,
       withTasks: detailed,
-      userId: userId,
-      fetchUserTasks: true,
+      extraTasks: tasks,
     );
     return goals;
   }
@@ -197,10 +211,12 @@ class _AllgoalsState extends State<Allgoals> {
     List goals, {
     List<dynamic> withTasks = const [],
     int? userId,
+    Set<int>? userIds,
+    List<Map<String, dynamic>> extraTasks = const [],
     bool fetchUserTasks = false,
     bool fetchCompanyTasks = false,
   }) async {
-    final flat = <Map<String, dynamic>>[];
+    final flat = <Map<String, dynamic>>[...extraTasks];
 
     void collect(dynamic raw) {
       if (raw is! Map) return;
@@ -223,14 +239,16 @@ class _AllgoalsState extends State<Allgoals> {
     }
 
     if (fetchUserTasks) {
-      int? id = userId;
-      if (id == null) {
+      final ids = <int>{...?userIds};
+      if (userId != null) ids.add(userId);
+      if (ids.isEmpty) {
         final token = await AuthService.getToken();
         if (token != null) {
-          id = int.tryParse(JwtHelper.getuid(token)?.toString() ?? '');
+          final id = int.tryParse(JwtHelper.getuid(token)?.toString() ?? '');
+          if (id != null) ids.add(id);
         }
       }
-      if (id != null) {
+      for (final id in ids) {
         try {
           flat.addAll(await AdminService.getAdminTasks(id));
         } catch (e) {
@@ -286,12 +304,20 @@ class _AllgoalsState extends State<Allgoals> {
       await directory;
       if (!mounted) return;
       final tree = _buildGoalTree(data);
-      await Future.wait(tree.map((node) => enrichGoalTaskQuantities(node.goal)));
       if (!mounted) return;
       setState(() {
         goals = tree;
         isLoading = false;
       });
+      await Future.wait(tree.map((node) async {
+        try {
+          await enrichGoalTaskQuantities(node.goal);
+        } catch (e) {
+          debugPrint(e.toString());
+        }
+      }));
+      if (!mounted) return;
+      setState(() {});
     } catch (e) {
       debugPrint(e.toString());
       if (!mounted) return;
@@ -709,18 +735,18 @@ Map<String, dynamic> _withMonths(
   return copy;
 }
 
-bool _taskIsForUser(Map task, int userId) {
+bool _taskIsForUser(Map task, Set<int> userIds) {
   final people = taskAssignees(task);
   if (people.isEmpty) return true;
   return people.any(
-    (person) => int.tryParse(memberUserId(person)) == userId,
+    (person) => userIds.contains(int.tryParse(memberUserId(person))),
   );
 }
 
 void _keepLoginUserTasks(
   Map<String, dynamic> goal,
   Map<String, Map<String, dynamic>> detailed,
-  int userId,
+  Set<int> userIds,
 ) {
   final source = detailed[_goalCode(goal)];
   var tasks = goal["tasks"];
@@ -731,7 +757,7 @@ void _keepLoginUserTasks(
     goal["tasks"] = tasks
         .whereType<Map>()
         .map((task) => Map<String, dynamic>.from(task))
-        .where((task) => _taskIsForUser(task, userId))
+        .where((task) => _taskIsForUser(task, userIds))
         .toList();
   } else {
     goal["tasks"] = <Map<String, dynamic>>[];
@@ -749,7 +775,7 @@ void _keepLoginUserTasks(
   if (months is List) {
     for (final month in months) {
       if (month is Map<String, dynamic>) {
-        _keepLoginUserTasks(month, detailed, userId);
+        _keepLoginUserTasks(month, detailed, userIds);
       }
     }
   }
@@ -1044,6 +1070,7 @@ List<Map<String, dynamic>> _goalsVisibleTo(
   int userId, {
   Set<String> listedMonthKeys = const {},
   Set<String> listedYearlyKeys = const {},
+  Set<int> alsoUserIds = const {},
 }) {
   final goals = <Map<String, dynamic>>[];
   final seen = <String>{};
@@ -1065,6 +1092,7 @@ List<Map<String, dynamic>> _goalsVisibleTo(
       goal,
       userId,
       listedForUser: listedYearlyKeys.contains(_goalKey(goal)),
+      alsoUserIds: alsoUserIds,
     );
   }
 
@@ -1106,6 +1134,7 @@ List<Map<String, dynamic>> _goalsVisibleTo(
             card,
             userId,
             listedForUser: listedMonthKeys.contains(_goalKey(card)),
+            alsoUserIds: alsoUserIds,
           )) {
             add(card);
           }
@@ -1123,6 +1152,7 @@ List<Map<String, dynamic>> _goalsVisibleTo(
       goal,
       userId,
       listedForUser: listedMonthKeys.contains(_goalKey(goal)),
+      alsoUserIds: alsoUserIds,
     )) {
       add(_asMonthlyGoal(goal));
     }
