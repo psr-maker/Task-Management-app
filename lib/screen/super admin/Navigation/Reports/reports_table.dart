@@ -5,6 +5,7 @@ import 'package:staff_work_track/core/widgets/buttons.dart';
 import 'package:staff_work_track/core/widgets/load_error.dart';
 import 'package:staff_work_track/core/widgets/loading.dart';
 import 'package:staff_work_track/screen/super%20admin/Navigation/Task/taskdetail.dart';
+import 'package:staff_work_track/services/admin_service.dart';
 import 'package:staff_work_track/services/reports_service.dart';
 import 'package:staff_work_track/services/superadmin_service.dart';
 import 'package:staff_work_track/screen/super%20admin/Navigation/Reports/report_export.dart';
@@ -108,6 +109,7 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
       final tasks = List<dynamic>.from(result["tasks"] ?? []);
       final goals = List<dynamic>.from(result["goals"] ?? []);
       await _attachAssigneeNames(goals, tasks);
+      await _attachPercentFields(tasks);
       _nestMonths(goals);
       _syncYearlyGoalStatus(goals);
       final visibleGoals = _visibleGoals(goals);
@@ -141,6 +143,41 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
         loadError = "Could not load the report";
         isLoading = false;
       });
+    }
+  }
+
+  Future<void> _attachPercentFields(List<dynamic> tasks) async {
+    try {
+      final completed = await AdminService.getCompletedTaskPoints();
+      final byCode = <String, Map>{};
+      for (final item in completed) {
+        if (item is! Map) continue;
+        final code = (item['taskCode'] ?? item['TaskCode'] ?? '').toString();
+        if (code.isNotEmpty) byCode[code] = item;
+      }
+      for (final task in tasks) {
+        if (task is! Map) continue;
+        final code = (task['taskCode'] ?? task['TaskCode'] ?? '').toString();
+        final source = byCode[code];
+        if (source == null) continue;
+        for (final key in const [
+          'performanceType',
+          'PerformanceType',
+          'targetPercent',
+          'TargetPercent',
+          'percentDirection',
+          'PercentDirection',
+          'achievedPercent',
+          'AchievedPercent',
+        ]) {
+          final value = source[key];
+          if (value == null) continue;
+          if (value is String && value.trim().isEmpty) continue;
+          task[key] = value;
+        }
+      }
+    } catch (e) {
+      debugPrint('Percentage fields were not loaded: $e');
     }
   }
 
@@ -194,6 +231,12 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
           "PendingQuantity",
           "performanceType",
           "PerformanceType",
+          "targetPercent",
+          "TargetPercent",
+          "percentDirection",
+          "PercentDirection",
+          "achievedPercent",
+          "AchievedPercent",
           "quantitySplits",
           "QuantitySplits",
           "yearlyAssignedUserIds",
@@ -666,6 +709,41 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
     final parsed = DateTime.tryParse(text);
     if (parsed == null) return null;
     return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  bool _isPercentItem(dynamic item) {
+    if (item is! Map) return false;
+    final info = PercentPerformance.read(Map<String, dynamic>.from(item));
+    return info.isPercent && info.target != null;
+  }
+
+  String _directionText(Map item) {
+    final info = PercentPerformance.read(item);
+    return PercentPerformance.isDecline(info.direction)
+        ? PercentPerformance.decline
+        : PercentPerformance.incline;
+  }
+
+  List<Map<String, dynamic>> _percentSources(dynamic item) {
+    if (item is! Map) return const [];
+    final map = Map<String, dynamic>.from(item);
+    final months = map['monthlyGoals'] ?? map['MonthlyGoals'];
+    if (months is List && months.isNotEmpty) {
+      final lines = <Map<String, dynamic>>[];
+      for (final month in months) {
+        if (month is! Map) continue;
+        final monthMap = Map<String, dynamic>.from(month);
+        if (_isPercentItem(monthMap)) lines.add(monthMap);
+      }
+      if (lines.isNotEmpty) return lines;
+    }
+    return _isPercentItem(map) ? [map] : const [];
+  }
+
+  String _percentExport(dynamic item, String Function(Map<String, dynamic>) pick) {
+    final lines = _percentSources(item);
+    if (lines.isEmpty) return '-';
+    return lines.map(pick).join('\n');
   }
 
   bool _isQuantityTask(dynamic task) {
@@ -1614,6 +1692,9 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
         DataColumn(label: Text("Points")),
         DataColumn(label: Text("Target Qty")),
         DataColumn(label: Text("Completed Qty")),
+        DataColumn(label: Text("Direction")),
+        DataColumn(label: Text("Target %")),
+        DataColumn(label: Text("Achieved %")),
         DataColumn(label: Text("Due Date")),
         DataColumn(label: Text("Completed Date")),
         DataColumn(label: Text("Overdue")),
@@ -1690,6 +1771,29 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
             style: _tableStyle,
           ),
         ),
+        DataCell(Text(_percentExport(task, _directionText), style: _tableStyle)),
+        DataCell(
+          Text(
+            _percentExport(
+              task,
+              (item) => PercentPerformance.format(
+                PercentPerformance.read(item).target,
+              ),
+            ),
+            style: _tableStyle,
+          ),
+        ),
+        DataCell(
+          Text(
+            _percentExport(
+              task,
+              (item) => PercentPerformance.format(
+                PercentPerformance.read(item).achieved,
+              ),
+            ),
+            style: _tableStyle,
+          ),
+        ),
         DataCell(
           Text(dueDate, style: _tableStyle),
         ),
@@ -1727,6 +1831,9 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
         DataColumn(label: Text("Target Qty")),
         DataColumn(label: Text("Completed Qty")),
         DataColumn(label: Text("Pending Qty")),
+        DataColumn(label: Text("Direction")),
+        DataColumn(label: Text("Target %")),
+        DataColumn(label: Text("Achieved %")),
         DataColumn(label: Text("Status")),
         DataColumn(label: Text("Priority")),
         DataColumn(label: Text("Due Date")),
@@ -1799,6 +1906,42 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
           _alignedLines(
             [for (final row in _goalQtyRows(goal)) row.pending],
             width: 80,
+          ),
+        ),
+        DataCell(
+          _alignedLines(
+            _percentSources(goal).isEmpty
+                ? const ['-']
+                : [for (final item in _percentSources(goal)) _directionText(item)],
+            width: 72,
+          ),
+        ),
+        DataCell(
+          _alignedLines(
+            _percentSources(goal).isEmpty
+                ? const ['-']
+                : [
+                    for (final item in _percentSources(goal))
+                      PercentPerformance.format(
+                        PercentPerformance.read(item).target,
+                      ),
+                  ],
+            width: 72,
+          ),
+        ),
+        DataCell(
+          _alignedLines(
+            _percentSources(goal).isEmpty
+                ? const ['-']
+                : [
+                    for (final item in _percentSources(goal))
+                      PercentPerformance.format(
+                        PercentPerformance.read(item).achieved,
+                      ),
+                  ],
+            width: 80,
+            weight: FontWeight.w700,
+            color: WebTheme.brand,
           ),
         ),
         DataCell(
@@ -2369,6 +2512,9 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
           "Points",
           "Target Qty",
           "Completed Qty",
+          "Direction",
+          "Target %",
+          "Achieved %",
           "Due Date",
           "Completed Date",
           "Overdue",
@@ -2431,6 +2577,9 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
           "Target Qty",
           "Completed Qty",
           "Pending Qty",
+          "Direction",
+          "Target %",
+          "Achieved %",
           "Status",
           "Priority",
           "Due Date",
@@ -2460,6 +2609,19 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
               (filteredTasks[index]["points"] ?? 0).toString(),
               _qtyText(filteredTasks[index], completed: false),
               _qtyText(filteredTasks[index], completed: true),
+              _percentExport(filteredTasks[index], _directionText),
+              _percentExport(
+                filteredTasks[index],
+                (item) => PercentPerformance.format(
+                  PercentPerformance.read(item).target,
+                ),
+              ),
+              _percentExport(
+                filteredTasks[index],
+                (item) => PercentPerformance.format(
+                  PercentPerformance.read(item).achieved,
+                ),
+              ),
               _cellDate(
                 filteredTasks[index]["dueDate"] ??
                     filteredTasks[index]["due_Date"],
@@ -2556,6 +2718,19 @@ class _DeadlineReportsTabState extends State<ReportsTable> {
               _goalQtyRows(filteredGoals[index])
                   .map((row) => row.pending)
                   .join("\n"),
+              _percentExport(filteredGoals[index], _directionText),
+              _percentExport(
+                filteredGoals[index],
+                (item) => PercentPerformance.format(
+                  PercentPerformance.read(item).target,
+                ),
+              ),
+              _percentExport(
+                filteredGoals[index],
+                (item) => PercentPerformance.format(
+                  PercentPerformance.read(item).achieved,
+                ),
+              ),
               (filteredGoals[index]["status"] ?? "-").toString(),
               (filteredGoals[index]["priority"] ?? "").toString(),
               _cellDate(

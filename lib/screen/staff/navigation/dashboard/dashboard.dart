@@ -68,6 +68,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
   List<dynamic> permissionItems = [];
   List<dynamic> compensationItems = [];
   List<dynamic> overtimeItems = [];
+  List<dynamic> goalItems = [];
   String staffName = '';
   String departmentName = '';
   late bool _hideOvertime;
@@ -384,6 +385,13 @@ class _StaffDashboardState extends State<StaffDashboard> {
         debugPrint("Attendance: $e");
       }
 
+      List<dynamic> goals = [];
+      try {
+        goals = await AdminService.getusergoalbyid(widget.userid);
+      } catch (e) {
+        debugPrint("Goal trend: $e");
+      }
+
       if (!mounted) return;
       setState(() {
         data = reportAttendance;
@@ -395,6 +403,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
         permissionItems = permissions;
         compensationItems = compensations;
         overtimeItems = overtimes;
+        goalItems = goals;
         staffName = name;
         departmentName = department;
         isLoading = false;
@@ -832,6 +841,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
                     permissions: permissionItems,
                     compensations: compensationItems,
                     overtimes: overtimeItems,
+                    goals: goalItems,
                     showOvertime: !_hideOvertime || overtimeItems.isNotEmpty,
                     staffName: staffName,
                     department: departmentName,

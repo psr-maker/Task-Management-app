@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 
 /// Helpers for the "Percent" performance type (task and goal).
 ///
-/// Increase: achieved >= target is Positive, below is Negative.
-/// Decrease: achieved <= target is Positive, above is Negative.
+/// Incline: achieved >= target is Positive, below is Negative.
+/// Decline: achieved <= target is Positive, above is Negative.
 class PercentPerformance {
   PercentPerformance._();
 
-  static const String increase = 'Increase';
-  static const String decrease = 'Decrease';
+  static const String incline = 'Incline';
+  static const String decline = 'Decline';
 
   static bool isPercentType(dynamic type) =>
       (type ?? '').toString().trim().toLowerCase() == 'percent';
@@ -26,13 +26,17 @@ class PercentPerformance {
     return text.isEmpty ? 'Default' : text;
   }
 
-  static bool isDecrease(dynamic direction) =>
-      (direction ?? '').toString().trim().toLowerCase() == 'decrease';
+  static bool isDecline(dynamic direction) {
+    final text = (direction ?? '').toString().trim().toLowerCase();
+    return text == 'decline' || text == 'decrease';
+  }
+
+  static bool isDecrease(dynamic direction) => isDecline(direction);
 
   /// Points for a Percentage goal or task.
   ///
-  /// Increase: normalScore * achieved / target.
-  /// Decrease: normalScore * target / achieved.
+  /// Incline: normalScore * achieved / target.
+  /// Decline: normalScore * target / achieved.
   /// Returns null when the target is missing or not positive.
   static double? points({
     required dynamic direction,
@@ -70,13 +74,13 @@ class PercentPerformance {
     return '$text%';
   }
 
-  /// "Increase to 12%" / "Decrease to 5%"
+  /// "Incline to 12%" / "Decline to 5%"
   static String targetLabel(dynamic direction, double? target) {
-    final dir = isDecrease(direction) ? decrease : increase;
+    final dir = isDecrease(direction) ? decline : incline;
     return '$dir target ${format(target)}';
   }
 
-  /// Decrease goals read as Within target / Loss: staying at or below the
+  /// Decline goals read as Within target / Loss: staying at or below the
   /// target is good, going above it is a loss for the company.
   static String resultLabel(String? result, {dynamic direction}) {
     final decrease = isDecrease(direction);

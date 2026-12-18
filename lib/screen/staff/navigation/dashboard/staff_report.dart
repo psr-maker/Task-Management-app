@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:staff_work_track/core/responsive/app_layout.dart';
 import 'package:staff_work_track/core/theme/web_theme.dart';
 import 'package:staff_work_track/screen/dashboard/dashboard_lists.dart';
+import 'package:staff_work_track/utils/goal_quantity.dart';
+import 'package:staff_work_track/utils/percent_performance.dart';
 import 'package:staff_work_track/utils/work_performance.dart';
 
 typedef StaffListOpener = void Function(
@@ -25,6 +27,7 @@ class StaffReport extends StatefulWidget {
   final List<dynamic> permissions;
   final List<dynamic> compensations;
   final List<dynamic> overtimes;
+  final List<dynamic> goals;
   final bool showOvertime;
   final String staffName;
   final String department;
@@ -53,6 +56,7 @@ class StaffReport extends StatefulWidget {
     required this.permissions,
     required this.compensations,
     required this.overtimes,
+    this.goals = const [],
     required this.showOvertime,
     required this.staffName,
     required this.department,
@@ -217,6 +221,8 @@ class _StaffReportState extends State<StaffReport> {
         _scoreCards(context),
         const SizedBox(height: 12),
         _trendAndBreakdown(context),
+        const SizedBox(height: 12),
+        _goalTrendCard(context),
         const SizedBox(height: 12),
         _taskAndGoalBoards(context),
         const SizedBox(height: 12),
@@ -1557,6 +1563,221 @@ class _StaffReportState extends State<StaffReport> {
     return 0;
   }
 
+  ({
+    List<_MonthValue> qty,
+    List<_MonthValue> incline,
+    List<_MonthValue> decline,
+  }) _goalMonthValues() {
+    final qty = List.generate(12, (_) => _MonthValue(average: false));
+    final incline = List.generate(12, (_) => _MonthValue(average: true));
+    final decline = List.generate(12, (_) => _MonthValue(average: true));
+    for (final raw in widget.goals) {
+      if (raw is! Map) continue;
+      final goal = Map<String, dynamic>.from(raw);
+      final type = (goal['goalType'] ?? goal['GoalType'] ?? '')
+          .toString()
+          .toLowerCase();
+      if (type == 'yearly') continue;
+      final start = _date(goal['startDate'] ?? goal['StartDate']);
+      if (start == null || start.year != widget.year) continue;
+      final month = start.month - 1;
+      final amounts = _qtyAmounts(goal);
+      if (amounts != null) {
+        qty[month].add(amounts.$1, amounts.$2);
+      }
+      final percent = _percentAmounts(goal);
+      if (percent == null) continue;
+      final bucket = percent.$3 ? decline : incline;
+      bucket[month].add(percent.$1, percent.$2);
+    }
+    return (qty: qty, incline: incline, decline: decline);
+  }
+
+  (double, double)? _qtyAmounts(Map<String, dynamic> goal) {
+    final kind = (goal['performanceType'] ?? goal['PerformanceType'] ?? '')
+        .toString()
+        .toLowerCase();
+    if (kind == 'percent') return null;
+    var target = goalTarget(goal);
+    var done = goalDone(goal);
+    final tasks = goal['tasks'] ?? goal['Tasks'];
+    if (tasks is List) {
+      var taskTarget = 0;
+      var taskDone = 0;
+      for (final task in tasks) {
+        if (task is! Map) continue;
+        taskTarget += taskAssignedQty(Map<String, dynamic>.from(task));
+        taskDone += taskAchievedQty(Map<String, dynamic>.from(task));
+      }
+      if (taskTarget > target) target = taskTarget;
+      if (taskDone > done) done = taskDone;
+    }
+    if (target <= 0) return null;
+    if (kind != 'qty' && kind != 'quantity' && goalTarget(goal) <= 0) {
+      return null;
+    }
+    return (target.toDouble(), done.toDouble());
+  }
+
+  (double, double, bool)? _percentAmounts(Map<String, dynamic> goal) {
+    final info = PercentPerformance.read(goal);
+    if (!info.isPercent || info.target == null || info.target! <= 0) {
+      return null;
+    }
+    return (
+      info.target!,
+      info.achieved ?? 0,
+      PercentPerformance.isDecline(info.direction),
+    );
+  }
+
+  Widget _goalTrendCard(BuildContext context) {
+    final series = _goalMonthValues();
+    final who = widget.staffName.trim().isEmpty
+        ? 'This user'
+        : widget.staffName.trim();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: _directionChart(
+            context,
+            title: 'Incline',
+            who: who,
+            months: series.incline,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _directionChart(
+            context,
+            title: 'Decline',
+            who: who,
+            months: series.decline,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _directionChart(
+    BuildContext context, {
+    required String title,
+    required String who,
+    required List<_MonthValue> months,
+  }) {
+    final has = months.any((month) => month.has);
+    return _panel(
+      context,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$title · $who',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: WebTheme.brandOf(context),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'All months · ${widget.year}. Bar is the target. The line is what was achieved.',
+            style: TextStyle(fontSize: 12, color: WebTheme.mutedOf(context)),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 14,
+            children: [
+              _legend(context, const Color(0xFFF97316), 'Target'),
+              _legend(context, const Color(0xFF2563EB), 'Achieved'),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (!has)
+            _empty(context, 'No $title goals this year.')
+          else ...[
+            SizedBox(
+              height: 180,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _GoalMonthPainter(
+                  months: months,
+                  gridColor: WebTheme.lineOf(context),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _monthValueTable(context, months),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _monthValueTable(BuildContext context, List<_MonthValue> months) {
+    final ink = WebTheme.inkOf(context);
+    final muted = WebTheme.mutedOf(context);
+    final line = WebTheme.lineOf(context);
+    Widget cell(String text, {bool head = false, bool label = false}) {
+      final child = Text(
+        text,
+        textAlign: label ? TextAlign.left : TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: head || label ? FontWeight.w800 : FontWeight.w600,
+          color: label ? muted : ink,
+        ),
+      );
+      if (label) return SizedBox(width: 72, child: child);
+      return Expanded(child: child);
+    }
+
+    String amount(_MonthValue month, double value) {
+      if (!month.has) return '—';
+      if (value == value.roundToDouble()) return value.toStringAsFixed(0);
+      return value.toStringAsFixed(1);
+    }
+
+    Widget row(String label, List<String> values, {bool head = false}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            cell(label, label: true),
+            for (final value in values) cell(value, head: head),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: line)),
+      ),
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          row('Month', _names, head: true),
+          row(
+            'Target',
+            [for (final month in months) amount(month, month.target)],
+          ),
+          row(
+            'Achieved',
+            [for (final month in months) amount(month, month.achieved)],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _trendAndBreakdown(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2360,4 +2581,109 @@ class _ScrollPlayState extends State<_ScrollPlay>
       builder: (context, _) => widget.builder(context, _controller.value),
     );
   }
+}
+
+class _GoalMonthPainter extends CustomPainter {
+  _GoalMonthPainter({
+    required this.months,
+    required this.gridColor,
+  });
+
+  final List<_MonthValue> months;
+  final Color gridColor;
+
+  static const _bar = Color(0xFFF97316);
+  static const _line = Color(0xFF2563EB);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final plot = Rect.fromLTWH(0, 8, size.width, size.height - 12);
+    var peak = 1.0;
+    for (final month in months) {
+      if (!month.has) continue;
+      if (month.target > peak) peak = month.target;
+      if (month.achieved > peak) peak = month.achieved;
+    }
+    final maxY = peak * 1.12;
+    final slot = plot.width / 12;
+
+    final grid = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
+    for (var step = 0; step <= 3; step++) {
+      final y = plot.bottom - plot.height * (step / 3);
+      canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
+    }
+
+    double yOf(double value) => plot.bottom - (value / maxY) * plot.height;
+
+    final points = <Offset>[];
+    for (var index = 0; index < 12; index++) {
+      final month = index < months.length ? months[index] : null;
+      final cx = plot.left + slot * index + slot / 2;
+      if (month != null && month.has && month.target > 0) {
+        final top = yOf(month.target);
+        final bar = RRect.fromRectAndCorners(
+          Rect.fromLTRB(cx - slot * 0.32, top, cx + slot * 0.32, plot.bottom),
+          topLeft: const Radius.circular(2),
+          topRight: const Radius.circular(2),
+        );
+        canvas.drawRRect(bar, Paint()..color = _bar);
+      }
+      if (month == null || !month.has) continue;
+      points.add(Offset(cx, yOf(month.achieved)));
+    }
+
+    if (points.isEmpty) return;
+    final linePath = Path()..moveTo(points.first.dx, points.first.dy);
+    if (points.length == 1) {
+      linePath.lineTo(points.first.dx + slot * 0.36, points.first.dy);
+      linePath.moveTo(points.first.dx - slot * 0.36, points.first.dy);
+      linePath.lineTo(points.first.dx, points.first.dy);
+    } else {
+      for (final point in points.skip(1)) {
+        linePath.lineTo(point.dx, point.dy);
+      }
+    }
+    canvas.drawPath(
+      linePath,
+      Paint()
+        ..color = _line
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
+    );
+    final dot = Paint()..color = _line;
+    final hole = Paint()..color = const Color(0xFFFFFFFF);
+    for (final point in points) {
+      canvas.drawCircle(point, 4.5, dot);
+      canvas.drawCircle(point, 2.2, hole);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _GoalMonthPainter oldDelegate) => true;
+}
+
+class _MonthValue {
+  _MonthValue({required this.average});
+
+  final bool average;
+  double _target = 0;
+  double _achieved = 0;
+  int count = 0;
+
+  void add(double target, double achieved) {
+    _target += target;
+    _achieved += achieved;
+    count++;
+  }
+
+  bool get has => count > 0 && _target > 0;
+
+  double get target => count == 0 ? 0 : (average ? _target / count : _target);
+
+  double get achieved =>
+      count == 0 ? 0 : (average ? _achieved / count : _achieved);
 }

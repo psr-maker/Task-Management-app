@@ -35,7 +35,7 @@ class _EditTaskState extends State<EditTask> {
   List<RemovedUser> removedUsers = [];
   String? selectedPriority;
   String selectedPerformanceType = "Default";
-  String _percentDirection = "Increase";
+  String _percentDirection = "Incline";
   final TextEditingController percentTargetController = TextEditingController();
   DateTime? dueDate;
   TimeOfDay? startTime;
@@ -120,9 +120,9 @@ class _EditTaskState extends State<EditTask> {
             : "Default";
     if (selectedPerformanceType == "Percent") {
       _percentDirection =
-          PercentPerformance.isDecrease(widget.task.percentDirection)
-              ? "Decrease"
-              : "Increase";
+          PercentPerformance.isDecline(widget.task.percentDirection)
+              ? "Decline"
+              : "Incline";
       final target = widget.task.targetPercent;
       if (target != null) {
         percentTargetController.text = target == target.roundToDouble()
@@ -493,14 +493,14 @@ class _EditTaskState extends State<EditTask> {
                     const SizedBox(height: 20),
                     _row2(
                       _labeled(
-                        "Should the percentage increase or decrease?",
+                        "Should the percentage incline or decline?",
                         CustomFormWidgets.dropdown(
                           context: context,
                           value: _percentDirection,
                           chips: true,
-                          items: const ["Increase", "Decrease"],
+                          items: const ["Incline", "Decline"],
                           onChanged: (value) => setState(
-                            () => _percentDirection = value ?? "Increase",
+                            () => _percentDirection = value ?? "Incline",
                           ),
                           hint: "Select direction",
                         ),

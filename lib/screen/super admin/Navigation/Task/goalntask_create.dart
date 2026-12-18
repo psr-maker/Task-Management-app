@@ -87,11 +87,11 @@ class _CreateTaskPageState extends State<Createtask> {
   TimeOfDay? endTime;
   bool _allowSubtasks = false;
   // Percent performance (task)
-  String _percentDirection = 'Increase';
+  String _percentDirection = 'Incline';
   final TextEditingController percentTargetController = TextEditingController();
   // Goal performance: Default | Qty | Percent
   String _goalPerformanceType = 'Default';
-  String _goalPercentDirection = 'Increase';
+  String _goalPercentDirection = 'Incline';
   final TextEditingController goalPercentController = TextEditingController();
   bool _isLoading = false;
   DateTime? createdDate;
@@ -1998,9 +1998,9 @@ class _CreateTaskPageState extends State<Createtask> {
         if (selectedPerformanceType == 'Percent')
           _webPair(
             _webBox(
-              'Should the percentage increase or decrease?',
-              _webDrop(_percentDirection, const ['Increase', 'Decrease'], (v) {
-                setState(() => _percentDirection = v ?? 'Increase');
+              'Should the percentage incline or decline?',
+              _webDrop(_percentDirection, const ['Incline', 'Decline'], (v) {
+                setState(() => _percentDirection = v ?? 'Incline');
               }, chips: true),
             ),
             _webBox(
@@ -2110,9 +2110,9 @@ class _CreateTaskPageState extends State<Createtask> {
         if (_goalPerformanceType == 'Percent')
           _webPair(
             _webBox(
-              'Should the percentage increase or decrease?',
-              _webDrop(_goalPercentDirection, const ['Increase', 'Decrease'], (v) {
-                setState(() => _goalPercentDirection = v ?? 'Increase');
+              'Should the percentage incline or decline?',
+              _webDrop(_goalPercentDirection, const ['Incline', 'Decline'], (v) {
+                setState(() => _goalPercentDirection = v ?? 'Incline');
               }, chips: true),
             ),
             _webBox(
@@ -2400,14 +2400,14 @@ class _CreateTaskPageState extends State<Createtask> {
           const SizedBox(height: 20),
           _row2(
             _labeled(
-              "Should the percentage increase or decrease?",
+              "Should the percentage incline or decline?",
               CustomFormWidgets.dropdown(
                 context: context,
                 value: _percentDirection,
-                items: ["Increase", "Decrease"],
+                items: ["Incline", "Decline"],
                 chips: true,
                 onChanged: (v) =>
-                    setState(() => _percentDirection = v ?? "Increase"),
+                    setState(() => _percentDirection = v ?? "Incline"),
                 hint: "Select direction",
               ),
             ),
@@ -2674,14 +2674,14 @@ class _CreateTaskPageState extends State<Createtask> {
           const SizedBox(height: 20),
           _row2(
             _labeled(
-              "Should the percentage increase or decrease?",
+              "Should the percentage incline or decline?",
               CustomFormWidgets.dropdown(
                 context: context,
                 value: _goalPercentDirection,
-                items: ["Increase", "Decrease"],
+                items: ["Incline", "Decline"],
                 chips: true,
                 onChanged: (v) =>
-                    setState(() => _goalPercentDirection = v ?? "Increase"),
+                    setState(() => _goalPercentDirection = v ?? "Incline"),
                 hint: "Select direction",
               ),
             ),

@@ -33,7 +33,7 @@ class _EditGoalPageState extends State<EditGoalPage> {
   final TextEditingController quantityController = TextEditingController();
   final TextEditingController percentController = TextEditingController();
   late final bool _isPercentGoal;
-  String _percentDirection = "Increase";
+  String _percentDirection = "Incline";
 
   String? selectedPriority;
   bool isLoading = false;
@@ -69,9 +69,9 @@ class _EditGoalPageState extends State<EditGoalPage> {
     _isPercentGoal = percentInfo.isPercent;
     if (_isPercentGoal) {
       _percentDirection =
-          PercentPerformance.isDecrease(percentInfo.direction)
-              ? "Decrease"
-              : "Increase";
+          PercentPerformance.isDecline(percentInfo.direction)
+              ? "Decline"
+              : "Incline";
       final target = percentInfo.target;
       if (target != null) {
         percentController.text = target == target.roundToDouble()
@@ -578,14 +578,14 @@ class _EditGoalPageState extends State<EditGoalPage> {
                 if (_isPercentGoal)
                   _row2(
                     _field(
-                      "Should the percentage increase or decrease?",
+                      "Should the percentage incline or decline?",
                       CustomFormWidgets.dropdown(
                         context: context,
                         value: _percentDirection,
                         chips: true,
-                        items: const ["Increase", "Decrease"],
+                        items: const ["Incline", "Decline"],
                         onChanged: (v) => setState(
-                          () => _percentDirection = v ?? "Increase",
+                          () => _percentDirection = v ?? "Incline",
                         ),
                         hint: "Select direction",
                       ),

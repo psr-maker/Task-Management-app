@@ -1285,7 +1285,7 @@ class _TaskDetailsState extends State<TaskDetails> {
       if (isPercentGoal) ...[
         _goalFigure(
           'Direction',
-          decrease ? 'Decrease (lower is better)' : 'Increase (higher is better)',
+          decrease ? 'Decline (lower is better)' : 'Incline (higher is better)',
           decrease ? lossColor : goodColor,
         ),
         _goalFigure('Target', PercentPerformance.format(percent.target)),
@@ -1501,7 +1501,7 @@ class _TaskDetailsState extends State<TaskDetails> {
 
     return _panel(
       icon: decrease ? Icons.trending_down : Icons.trending_up,
-      title: decrease ? 'PERCENTAGE TARGET · DECREASE' : 'PERCENTAGE TARGET · INCREASE',
+      title: decrease ? 'PERCENTAGE TARGET · DECLINE' : 'PERCENTAGE TARGET · INCLINE',
       accent: color,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

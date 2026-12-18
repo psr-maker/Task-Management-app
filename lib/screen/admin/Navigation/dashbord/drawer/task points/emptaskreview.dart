@@ -16,6 +16,7 @@ import 'package:staff_work_track/services/superadmin_service.dart';
 import 'package:staff_work_track/utils/app_helper.dart';
 import 'package:staff_work_track/utils/goal_quantity.dart';
 import 'package:staff_work_track/utils/jwt_helper.dart';
+import 'package:staff_work_track/utils/percent_performance.dart';
 import 'package:staff_work_track/utils/task_score.dart';
 
 class Taskpoints extends StatefulWidget {
@@ -339,6 +340,9 @@ class _TaskpointsState extends State<Taskpoints> {
               'Target qty',
               'Completed qty',
               'Pending qty',
+              'Direction',
+              'Target %',
+              'Achieved %',
               if (showReview) ...const [
                 'Delay justified',
                 'Reason',
@@ -572,6 +576,9 @@ class _TaskpointsState extends State<Taskpoints> {
       qty ? '${_targetQuantity(task, staffId)}' : '—',
       qty ? '${_completedQuantity(task, staffId)}' : '—',
       qty ? '${_pendingQuantity(task, staffId)}' : '—',
+      _percentDirectionLabel(task),
+      _percentTargetLabel(task),
+      _percentAchievedLabel(task),
       if (includeReview) ...[
         reviewed ? ((task['isDelayJustified'] == true) ? 'Yes' : 'No') : '—',
         reviewed ? shown(task['delayReason']) : '—',
@@ -736,6 +743,10 @@ class _TaskpointsState extends State<Taskpoints> {
                     const SizedBox(height: 12),
                     _quantityRow(task, staffId, ink, muted),
                   ],
+                  if (_isPercent(task)) ...[
+                    const SizedBox(height: 12),
+                    _percentRow(task, ink, muted),
+                  ],
                 ],
               ),
             ),
@@ -859,10 +870,34 @@ class _TaskpointsState extends State<Taskpoints> {
   }
 
   bool _hasQuantity(Map<String, dynamic> task, int staffId) {
+    if (_isPercent(task)) return false;
     final type = _text(task, ["performanceType", "PerformanceType"])
         .toLowerCase();
     if (type == "qty") return true;
     return _targetQuantity(task, staffId) > 0;
+  }
+
+  bool _isPercent(Map<String, dynamic> task) {
+    final info = PercentPerformance.read(task);
+    return info.isPercent && info.target != null;
+  }
+
+  String _percentDirectionLabel(Map<String, dynamic> task) {
+    if (!_isPercent(task)) return '—';
+    final info = PercentPerformance.read(task);
+    return PercentPerformance.isDecline(info.direction)
+        ? PercentPerformance.decline
+        : PercentPerformance.incline;
+  }
+
+  String _percentTargetLabel(Map<String, dynamic> task) {
+    if (!_isPercent(task)) return '—';
+    return PercentPerformance.format(PercentPerformance.read(task).target);
+  }
+
+  String _percentAchievedLabel(Map<String, dynamic> task) {
+    if (!_isPercent(task)) return '—';
+    return PercentPerformance.format(PercentPerformance.read(task).achieved);
   }
 
   int _targetQuantity(Map<String, dynamic> task, int staffId) {
@@ -937,6 +972,55 @@ class _TaskpointsState extends State<Taskpoints> {
                   ),
                 ),
               ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _percentRow(
+    Map<String, dynamic> task,
+    Color ink,
+    Color muted,
+  ) {
+    final items = [
+      ('Direction', _percentDirectionLabel(task)),
+      ('Target', _percentTargetLabel(task)),
+      ('Achieved', _percentAchievedLabel(task)),
+    ];
+    return Row(
+      children: [
+        for (var i = 0; i < items.length; i++)
+          Expanded(
+            child: Container(
+              margin: EdgeInsets.only(right: i == items.length - 1 ? 0 : 8),
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F7F4),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    items[i].$1,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    items[i].$2,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
       ],

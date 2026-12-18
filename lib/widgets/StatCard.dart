@@ -1847,6 +1847,7 @@ class _GoalCardState extends State<GoalCard> {
                             const SizedBox(height: 8),
                             _percentStrip(achievement),
                           ],
+                          if (isYearly) _monthAchievementBars(monthlyGoals),
                           const SizedBox(height: 12),
                           Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1976,6 +1977,167 @@ class _GoalCardState extends State<GoalCard> {
     );
   }
 
+  /// One target-achieved bar for each month of a yearly quantity or
+  /// percentage goal.
+  Widget _monthAchievementBars(List<Map<String, dynamic>> months) {
+    final sorted = [...months]..sort((a, b) {
+        final ad = DateTime.tryParse(
+              '${a['startDate'] ?? a['StartDate'] ?? ''}',
+            ) ??
+            DateTime(1900);
+        final bd = DateTime.tryParse(
+              '${b['startDate'] ?? b['StartDate'] ?? ''}',
+            ) ??
+            DateTime(1900);
+        return ad.compareTo(bd);
+      });
+    final rows = <Widget>[];
+    for (final month in sorted) {
+      final tasks = month['tasks'] ?? month['Tasks'];
+      final quantity = goalQuantityView(
+        month,
+        tasks: tasks is List ? tasks : null,
+      );
+      if (quantity != null) {
+        final met = quantity.percent >= 100;
+        rows.add(
+          _monthBar(
+            label: _monthLabel(month),
+            fill: quantity.fraction,
+            color: met
+                ? const Color(0xFF1B7A3A)
+                : const Color(0xFFB45309),
+            detail:
+                '${formatGoalQty(quantity.done)} of ${formatGoalQty(quantity.target)}',
+          ),
+        );
+        continue;
+      }
+      final info = PercentPerformance.read(month);
+      if (!info.isPercent || info.target == null) continue;
+      final achieved = info.achieved ?? 0;
+      final target = info.target!;
+      final scale = achieved > target ? achieved : (target <= 0 ? 1 : target);
+      final fill = scale <= 0 ? 0.0 : (achieved / scale).clamp(0.0, 1.0);
+      final decline = PercentPerformance.isDecline(info.direction);
+      final met = info.achieved == null
+          ? null
+          : decline
+              ? achieved <= target
+              : achieved >= target;
+      rows.add(
+        _monthBar(
+          label: _monthLabel(month),
+          fill: fill.toDouble(),
+          color: met == null
+              ? WebTheme.brandOf(context)
+              : met
+                  ? const Color(0xFF1B7A3A)
+                  : const Color(0xFFB91C1C),
+          detail:
+              '${PercentPerformance.format(info.achieved)} of ${PercentPerformance.format(target)}',
+        ),
+      );
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Each month',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: WebTheme.mutedOf(context),
+            ),
+          ),
+          const SizedBox(height: 6),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: 6),
+            rows[i],
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _monthLabel(Map month) {
+    final title = (month['title'] ?? month['Title'] ?? '').toString().trim();
+    if (title.isNotEmpty) return title;
+    final start = DateTime.tryParse(
+      '${month['startDate'] ?? month['StartDate'] ?? ''}',
+    );
+    if (start == null) return 'Month';
+    const names = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${names[start.month - 1]} ${start.year}';
+  }
+
+  Widget _monthBar({
+    required String label,
+    required double fill,
+    required Color color,
+    required String detail,
+  }) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 92,
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: WebTheme.inkOf(context),
+            ),
+          ),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              minHeight: 8,
+              value: fill.clamp(0.0, 1.0),
+              backgroundColor: Colors.grey.shade300,
+              color: color,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 88,
+          child: Text(
+            detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// Bar of the goal's achieved % (sum of its tasks) against the target.
   /// The tick marks the target. For a Decrease goal, going past the tick
   /// turns the bar red (loss).
@@ -2075,8 +2237,8 @@ class _GoalCardState extends State<GoalCard> {
     return _figureRow([
       _qtyText(
         PercentPerformance.isDecrease(info.direction)
-            ? "Target (decrease)"
-            : "Target (increase)",
+            ? "Target (decline)"
+            : "Target (incline)",
         PercentPerformance.format(info.target),
       ),
       _qtyText(
