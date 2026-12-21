@@ -90,8 +90,14 @@ class ReportsService {
     final url = Uri.parse(
       "$baseUrl/Reports/department-monthly-productivity/$department?year=$year",
     );
+    final token = await AuthService.getToken();
 
-    final response = await http.get(url);
+    final response = await http.get(
+      url,
+      headers: {
+        if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
+      },
+    );
 
     if (response.statusCode == 200) {
       return jsonDecode(response.body);
@@ -113,7 +119,13 @@ class ReportsService {
       '$baseUrl/Reports/department-summary/$department',
     ).replace(queryParameters: queryParams);
 
-    final response = await http.get(uri);
+    final token = await AuthService.getToken();
+    final response = await http.get(
+      uri,
+      headers: {
+        if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
+      },
+    );
 
     if (response.statusCode == 200) {
       final decoded = json.decode(response.body);

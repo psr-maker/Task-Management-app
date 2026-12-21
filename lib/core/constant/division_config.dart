@@ -40,6 +40,13 @@ class AppRoles {
     return found != null && found.id.toString() == fiveS;
   }
 
+  static bool isConsultant(String? role, [List<Role>? roles]) {
+    final value = (role ?? '').trim();
+    if (value.toLowerCase() == 'consultant') return true;
+    final found = RoleCatalog.find(role, roles ?? RoleCatalog.roles);
+    return found != null && found.name.trim().toLowerCase() == 'consultant';
+  }
+
   static bool isAssistantManager(String? role) {
     if (role == null) return false;
     final lower = role.trim().toLowerCase();

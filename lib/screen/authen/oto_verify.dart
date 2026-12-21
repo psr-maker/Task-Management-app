@@ -10,6 +10,7 @@ import 'package:staff_work_track/services/firebase_noti_service.dart';
 import 'package:staff_work_track/utils/jwt_helper.dart';
 import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/screen/admin/admin.dart';
+import 'package:staff_work_track/screen/consultant/consultant_home.dart';
 import 'package:staff_work_track/screen/division_head/division_head.dart';
 import 'package:staff_work_track/screen/staff/staff.dart';
 import 'package:staff_work_track/screen/super%20admin/fives/create_fives.dart';
@@ -141,6 +142,8 @@ class _OtpverifyState extends State<Otpverify> {
         _go(const Admin());
       } else if (AppRoles.isFiveS(role)) {
         _go(const FiveSpoints());
+      } else if (AppRoles.isConsultant(role)) {
+        _go(const ConsultantHome());
       } else {
         _go(const Staff());
       }

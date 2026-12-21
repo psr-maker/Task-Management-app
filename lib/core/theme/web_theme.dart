@@ -110,6 +110,7 @@ class RolePalette {
     if (AppRoles.isDirector(value)) return director;
     if (AppRoles.isDivisionHead(value)) return divisionHead;
     if (AppRoles.isFiveS(value)) return fiveS;
+    if (AppRoles.isConsultant(value)) return manager;
     if (AppRoles.isAssistantManager(value)) return assistant;
     if (AppRoles.isManager(value)) return manager;
     return staff;

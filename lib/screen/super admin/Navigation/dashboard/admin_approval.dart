@@ -35,11 +35,18 @@ class _PendingApprovalsState extends State<PendingApprovals> {
     final person = Row(
       children: [
         CircleAvatar(
-          radius: 20,
+          radius: 14,
           backgroundColor: WebTheme.brand,
-          child: Text(initial, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          child: Text(
+            initial,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -48,9 +55,13 @@ class _PendingApprovalsState extends State<PendingApprovals> {
                 user.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.w800, color: WebTheme.inkOf(context)),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: WebTheme.inkOf(context),
+                ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 1),
               Text(
                 '${user.role} · ${user.department}',
                 maxLines: 1,
@@ -80,6 +91,10 @@ class _PendingApprovalsState extends State<PendingApprovals> {
             foregroundColor: WebTheme.danger,
             side: BorderSide(color: WebTheme.danger),
             visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const Size(0, 28),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           ),
           child: const Text('Reject'),
         ),
@@ -93,13 +108,17 @@ class _PendingApprovalsState extends State<PendingApprovals> {
             backgroundColor: WebTheme.brand,
             foregroundColor: Colors.white,
             visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const Size(0, 28),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
           ),
           child: const Text('Approve'),
         ),
       ],
     );
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: WebTheme.brandSoftOf(context),
         borderRadius: BorderRadius.circular(14),
@@ -109,7 +128,7 @@ class _PendingApprovalsState extends State<PendingApprovals> {
           if (constraints.maxWidth < 640) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [person, const SizedBox(height: 10), actions],
+              children: [person, const SizedBox(height: 6), actions],
             );
           }
           return Row(children: [Expanded(child: person), actions]);
@@ -199,7 +218,7 @@ class _PendingApprovalsState extends State<PendingApprovals> {
               const SizedBox(height: 12),
               for (final user in users) ...[
                 _userCard(context, user),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
               ],
             ],
           ),

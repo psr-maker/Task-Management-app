@@ -224,6 +224,17 @@ class _TaskDetailsState extends State<TaskDetails> {
     if (loginUserIdRaw == null) return;
 
     final loginUserId = loginUserIdRaw.toString().trim();
+    final loginRole = JwtHelper.getRole(token);
+    await SuperAdminService.ensureRolesLoaded();
+    if (AppRoles.isConsultant(loginRole)) {
+      if (mounted) {
+        setState(() {
+          _canEditTask = false;
+          permissionLoaded = true;
+        });
+      }
+      return;
+    }
 
     final assignedBy = task.assignedBy ?? '';
     final createdById = assignedBy.contains('-')

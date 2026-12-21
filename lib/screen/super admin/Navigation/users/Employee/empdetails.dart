@@ -411,6 +411,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
     await SuperAdminService.ensureRolesLoaded();
     final isDirector = AppRoles.isDirector(loginUserRole);
     final isManager = AppRoles.isManager(loginUserRole);
+    final isConsultant = AppRoles.isConsultant(loginUserRole);
     final isTargetDirector = AppRoles.isDirector(employee.role);
     final createdByMatch = loginUserId == createdById;
 
@@ -433,14 +434,14 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
         employeeDept.isNotEmpty &&
         loginDept == employeeDept;
 
-    final allowEditDelete =
-        isDirector ||
-        (isManager &&
-            !isTargetDirector &&
-            (sameDepartment || createdByMatch));
+    final allowEditDelete = !isConsultant &&
+        (isDirector ||
+            (isManager &&
+                !isTargetDirector &&
+                (sameDepartment || createdByMatch)));
     final isHr =
         isManager && DivisionConfig.normalize(loginDept) == "hr";
-    final allowWarning = isDirector || isHr;
+    final allowWarning = !isConsultant && (isDirector || isHr);
 
     final showMenu = allowEditDelete || allowWarning;
 

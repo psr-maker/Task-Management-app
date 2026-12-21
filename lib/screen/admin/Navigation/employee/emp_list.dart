@@ -24,6 +24,7 @@ class EmployeeList extends StatefulWidget {
   final bool openReports;
   final bool staffBoard;
   final bool shrinkWrap;
+  final bool viewOnly;
   const EmployeeList({
     super.key,
     required this.department,
@@ -31,6 +32,7 @@ class EmployeeList extends StatefulWidget {
     this.openReports = false,
     this.staffBoard = false,
     this.shrinkWrap = false,
+    this.viewOnly = false,
   });
 
   @override
@@ -47,7 +49,7 @@ class _EmployeeListState extends State<EmployeeList> {
   final TaskFilterModel activeFilter = TaskFilterModel();
   final TextEditingController searchController = TextEditingController();
 
-  bool get _listOnly => widget.openReports || widget.staffBoard;
+  bool get _listOnly => widget.openReports || widget.staffBoard || widget.viewOnly;
 
   Future<void> _openReport(UserModel emp) {
     return Navigator.push(
@@ -190,6 +192,21 @@ class _EmployeeListState extends State<EmployeeList> {
                 },
                 addLabel: selectedEmpIds.isNotEmpty ? 'Add Task' : 'Add users',
               ),
+            )
+          else if (widget.viewOnly)
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: searchController,
+                    decoration: const InputDecoration(
+                      hintText: "Search employee",
+                      border: InputBorder.none,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ],
             )
           else if (isAdmin && !_listOnly)
             Row(

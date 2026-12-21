@@ -3,6 +3,7 @@ enum UserRole {
   admin,
   superAdmin,
   divisionHead,
+  consultant,
 }
 
 

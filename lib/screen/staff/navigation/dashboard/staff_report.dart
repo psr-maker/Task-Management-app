@@ -903,7 +903,7 @@ class _StaffReportState extends State<StaffReport> {
             children: [
               _figure(
                 context,
-                'Total',
+                'All',
                 '${totals.total}',
                 WebTheme.inkOf(context),
                 onOpenTotal,
@@ -911,7 +911,7 @@ class _StaffReportState extends State<StaffReport> {
               ),
               _figure(
                 context,
-                'Completed',
+                'Done',
                 '${totals.completed}',
                 WebTheme.brandOf(context),
                 onOpenCompleted,
@@ -919,7 +919,7 @@ class _StaffReportState extends State<StaffReport> {
               ),
               _figure(
                 context,
-                'Pending',
+                'Not done',
                 '${totals.pending}',
                 WebTheme.inkOf(context),
                 onOpenPending,
@@ -932,7 +932,7 @@ class _StaffReportState extends State<StaffReport> {
             children: [
               _figure(
                 context,
-                'Overdue',
+                'Past due',
                 '${totals.overdue}',
                 WebTheme.danger,
                 onOpenOverdue,
@@ -948,7 +948,7 @@ class _StaffReportState extends State<StaffReport> {
               ),
               _figure(
                 context,
-                'Delayed',
+                'Done late',
                 delayed == null ? '—' : '$delayed',
                 WebTheme.warning,
                 onOpenDelayed,
@@ -958,40 +958,40 @@ class _StaffReportState extends State<StaffReport> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Overdue $noun are part of Pending (${totals.pending} includes ${totals.overdue} overdue).',
+            'Past due $noun are still not done (${totals.overdue} of ${totals.pending} not done are past the due date).',
             style: TextStyle(fontSize: 12, color: WebTheme.mutedOf(context)),
           ),
           const SizedBox(height: 10),
           _ratioBar(
             context,
-            'Completed %',
+            'Done %',
             completedPct,
             WebTheme.brandOf(context),
             totals.total <= 0
                 ? ''
-                : '${totals.completed} completed ÷ ${totals.total} total',
+                : '${totals.completed} done ÷ ${totals.total} all',
             onTap: onOpenCompleted,
             motion: play,
           ),
           _ratioBar(
             context,
-            'On-time %',
+            'On time %',
             onTimePct,
             WebTheme.inkOf(context),
             onTime == null
                 ? ''
-                : '$onTime on time ÷ $timed completed',
+                : '$onTime done on time ÷ $timed done',
             onTap: onOpenOnTime,
             motion: play,
           ),
           _ratioBar(
             context,
-            'Delayed %',
+            'Done late %',
             delayedPct,
             WebTheme.warning,
             delayed == null
                 ? ''
-                : '$delayed delayed ÷ $timed completed',
+                : '$delayed done late ÷ $timed done',
             onTap: onOpenDelayed,
             motion: play,
           ),
@@ -1033,7 +1033,7 @@ class _StaffReportState extends State<StaffReport> {
                 children: [
                   Text(
                     label,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,

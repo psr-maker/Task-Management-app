@@ -25,6 +25,10 @@ class _EditUserState extends State<EditUser> {
   String? selectedDepartment;
   Role? selectedRole;
   String loginRole = "";
+  final Set<String> consultantDepartments = {};
+
+  bool get _isConsultantRole =>
+      selectedRole != null && AppRoles.isConsultant(selectedRole!.name);
 
   String? _topMessage;
   bool _isErrorMessage = true;
@@ -127,10 +131,28 @@ class _EditUserState extends State<EditUser> {
         roles = rolesList;
         _syncSelectedRole();
       });
+      await _loadConsultantDepartments();
     } catch (e) {
       debugPrint("Failed to fetch Roles: $e");
       if (!mounted) return;
       showTopMessage("Failed to load roles", isError: true);
+    }
+  }
+
+  Future<void> _loadConsultantDepartments() async {
+    if (!_isConsultantRole) return;
+    try {
+      final names = await SuperAdminService.getConsultantDepartments(
+        widget.user.userId,
+      );
+      if (!mounted) return;
+      setState(() {
+        consultantDepartments
+          ..clear()
+          ..addAll(names);
+      });
+    } catch (e) {
+      debugPrint("Failed to load consultant departments: $e");
     }
   }
 
@@ -142,6 +164,14 @@ class _EditUserState extends State<EditUser> {
 
     if (selectedRole == null) {
       showTopMessage("Please select role", isError: true);
+      return;
+    }
+
+    if (_isConsultantRole && consultantDepartments.isEmpty) {
+      showTopMessage(
+        "Select the departments this consultant may view",
+        isError: true,
+      );
       return;
     }
 
@@ -157,6 +187,12 @@ class _EditUserState extends State<EditUser> {
       );
 
       if (response['message'] == "User updated successfully") {
+        if (_isConsultantRole) {
+          await SuperAdminService.saveConsultantDepartments(
+            userId: widget.user.userId,
+            departmentNames: consultantDepartments.toList(),
+          );
+        }
         showTopMessage("User updated successfully", isError: false);
         await Future.delayed(const Duration(seconds: 1));
         if (!mounted) return;
@@ -257,8 +293,50 @@ class _EditUserState extends State<EditUser> {
         for (final item in roleItems)
           DropdownMenuItem(value: item, child: Text(item.name)),
       ],
-      onChanged: (value) => setState(() => selectedRole = value),
+      onChanged: (value) => setState(() {
+        selectedRole = value;
+        if (!_isConsultantRole) consultantDepartments.clear();
+      }),
     );
+    final consultantPicker = !_isConsultantRole
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Departments this consultant may view',
+                  style: TextStyle(
+                    color: WebTheme.mutedOf(context),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final item in departments)
+                      FilterChip(
+                        label: Text(item),
+                        selected: consultantDepartments.contains(item),
+                        onSelected: (selected) {
+                          setState(() {
+                            if (selected) {
+                              consultantDepartments.add(item);
+                            } else {
+                              consultantDepartments.remove(item);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          );
     final fields = web
         ? Column(
             children: [
@@ -276,11 +354,12 @@ class _EditUserState extends State<EditUser> {
                 children: [
                   Expanded(child: department),
                   const SizedBox(width: 12),
-                  Expanded(child: role),
-                ],
-              ),
-            ],
-          )
+            Expanded(child: role),
+          ],
+        ),
+        consultantPicker,
+      ],
+    )
         : Column(
             children: [
               name,
@@ -290,6 +369,7 @@ class _EditUserState extends State<EditUser> {
               department,
               const SizedBox(height: 14),
               role,
+              consultantPicker,
             ],
           );
     final message = _topMessage == null || !_showTopMessage

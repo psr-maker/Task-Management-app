@@ -539,9 +539,13 @@ class AdminService {
   }
 
   static Future<List<Map<String, dynamic>>> getAdminTasks(int adminId) async {
+    final token = await AuthService.getToken();
     final response = await http.get(
       Uri.parse("$baseUrl/Manager/userstaskslist/$adminId"),
-      headers: {"Content-Type": "application/json"},
+      headers: {
+        "Content-Type": "application/json",
+        if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
+      },
     );
 
     if (response.statusCode == 200) {
@@ -777,9 +781,13 @@ class AdminService {
   }
 
   static Future<List<Map<String, dynamic>>> getReview(String taskCode) async {
+    final token = await AuthService.getToken();
     final response = await http.get(
       Uri.parse('$baseUrl/Manager/getreview/$taskCode'),
-      headers: {"Content-Type": "application/json"},
+      headers: {
+        "Content-Type": "application/json",
+        if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
+      },
     );
 
     if (response.statusCode == 200) {

@@ -168,9 +168,13 @@ class SuperAdminService {
   // get all employees
 
   static Future<List<UserModel>> getEmployees() async {
+    final token = await AuthService.getToken();
     final response = await http.get(
       Uri.parse("$baseUrl/Director/getallstaff"),
-      headers: {"Accept": "application/json"},
+      headers: {
+        "Accept": "application/json",
+        if (token != null && token.isNotEmpty) "Authorization": "Bearer $token",
+      },
     );
 
     if (response.statusCode != 200) {
@@ -634,6 +638,82 @@ class SuperAdminService {
     }
 
     throw Exception('Failed to load department audit logs');
+  }
+
+  static List<String> _consultantDepartmentNames(dynamic decoded) {
+    final raw = decoded is Map
+        ? (decoded['departments'] ?? decoded['Departments'] ?? [])
+        : decoded;
+    if (raw is! List) return [];
+    return [
+      for (final item in raw)
+        if (item is Map)
+          (item['name'] ?? item['Name'] ?? item['departmentName'] ?? '')
+              .toString()
+              .trim()
+        else
+          item.toString().trim(),
+    ].where((name) => name.isNotEmpty).toList();
+  }
+
+  static Future<List<String>> getMyConsultantDepartments() async {
+    final token = await AuthService.getToken();
+    final response = await http.get(
+      Uri.parse('$baseUrl/Director/my-consultant-departments'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load consultant departments');
+    }
+    return _consultantDepartmentNames(jsonDecode(response.body));
+  }
+
+  static Future<List<String>> getConsultantDepartments(int userId) async {
+    final token = await AuthService.getToken();
+    final response = await http.get(
+      Uri.parse('$baseUrl/Director/consultant-departments/$userId'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+    if (response.statusCode != 200) {
+      throw Exception('Failed to load consultant departments');
+    }
+    return _consultantDepartmentNames(jsonDecode(response.body));
+  }
+
+  static Future<void> saveConsultantDepartments({
+    required int userId,
+    required List<String> departmentNames,
+  }) async {
+    final token = await AuthService.getToken();
+    final response = await http.post(
+      Uri.parse('$baseUrl/Director/consultant-departments'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'userId': userId,
+        'departmentNames': departmentNames,
+      }),
+    );
+    if (response.statusCode != 200) {
+      var message = 'Failed to save consultant departments';
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['message'] != null) {
+          message = decoded['message'].toString();
+        } else if (decoded is String && decoded.trim().isNotEmpty) {
+          message = decoded;
+        }
+      } catch (_) {}
+      throw Exception(message);
+    }
   }
 
   Future<List<Department>> getDepartments() async {

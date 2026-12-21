@@ -64,6 +64,7 @@ class AdminDashboard extends StatefulWidget {
   final String department;
   final VoidCallback? onBack;
   final String backLabel;
+  final bool viewOnly;
   const AdminDashboard({
     super.key,
     required this.department,
@@ -71,6 +72,7 @@ class AdminDashboard extends StatefulWidget {
     required this.mngId,
     this.onBack,
     this.backLabel = 'Back to reports',
+    this.viewOnly = false,
   });
   @override
   State<AdminDashboard> createState() => _AdminState();
@@ -187,6 +189,10 @@ class _AdminState extends State<AdminDashboard> {
 
   void _showMyProfile() {
     if (!mounted) return;
+    if (widget.viewOnly) {
+      MyProfilePage.open();
+      return;
+    }
     // A page opened from the sidebar covers the dashboard; close it first so
     // the profile is actually visible.
     WebShellScope.closeOpenPages();
@@ -632,6 +638,7 @@ class _AdminState extends State<AdminDashboard> {
         group: 'Work Management',
         onTap: () => open(const Staffworklog()),
       ),
+      if (!widget.viewOnly) ...[
       WebMenuItem(
         icon: Icons.event_available_rounded,
         label: 'Leave / Permission',
@@ -668,6 +675,7 @@ class _AdminState extends State<AdminDashboard> {
         group: 'Administration',
         onTap: () => open(const TaskRemovalRequest()),
       ),
+      ],
       WebMenuItem(
         icon: Icons.manage_search_rounded,
         label: 'Audit Logs',

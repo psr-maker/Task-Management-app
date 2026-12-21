@@ -556,6 +556,14 @@ class _TaskCardState extends State<Taskstatus> {
       )?.toLowerCase().trim();
       await SuperAdminService.ensureRolesLoaded();
 
+      if (AppRoles.isConsultant(userRole)) {
+        _setStateIfMounted(() {
+          _canEditStatus = false;
+          _permissionChecked = true;
+        });
+        return;
+      }
+
       if (loginUserId == null || userRole == null) {
         _setStateIfMounted(() {
           _canEditStatus = false;
@@ -1356,6 +1364,7 @@ class GoalCard extends StatefulWidget {
 
 class _GoalCardState extends State<GoalCard> {
   bool isExpanded = false;
+  bool _newestFirst = false;
   int? adminId;
   bool isLoading = true;
   bool isSearching = false;
@@ -1962,19 +1971,73 @@ class _GoalCardState extends State<GoalCard> {
                   ],
                 ),
               ),
-            if (isExpanded && !isYearly)
+            if (isExpanded && !isYearly) ...[
+              _taskOrderBar(),
               Alltasklist(
-                tasks: tasks,
+                tasks: _orderedTasks(tasks),
                 searchQuery: searchController.text,
                 onStatusSaved: (task) async {
                   await _onGoalTaskStatusSaved(tasks);
                 },
                 onTaskDataUpdated: _refreshProgress,
               ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Widget _taskOrderBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(15, 4, 4, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _newestFirst ? 'Last created to first' : 'First created to last',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: WebTheme.mutedOf(context),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: _newestFirst
+                ? 'Show first created first'
+                : 'Show last created first',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => setState(() => _newestFirst = !_newestFirst),
+            icon: Icon(
+              _newestFirst ? Icons.arrow_downward : Icons.arrow_upward,
+              size: 18,
+              color: WebTheme.brandOf(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List _orderedTasks(List tasks) {
+    final ordered = [...tasks];
+    ordered.sort((a, b) {
+      final compared = _taskCreatedAt(a).compareTo(_taskCreatedAt(b));
+      return _newestFirst ? -compared : compared;
+    });
+    return ordered;
+  }
+
+  DateTime _taskCreatedAt(dynamic task) {
+    if (task is! Map) return DateTime.fromMillisecondsSinceEpoch(0);
+    final parsed = DateTime.tryParse(
+      '${task['createdAt'] ?? task['CreatedAt'] ?? ''}',
+    );
+    if (parsed != null) return parsed;
+    final id = int.tryParse('${task['id'] ?? task['Id'] ?? task['taskCode'] ?? ''}');
+    if (id != null) return DateTime.fromMillisecondsSinceEpoch(id);
+    return DateTime.fromMillisecondsSinceEpoch(0);
   }
 
   /// One target-achieved bar for each month of a yearly quantity or

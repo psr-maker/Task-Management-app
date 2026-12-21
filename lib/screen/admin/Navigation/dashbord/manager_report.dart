@@ -1513,7 +1513,7 @@ class ManagerReport extends StatelessWidget {
             children: [
               _figure(
                 context,
-                'Total',
+                'All',
                 '${totals.total}',
                 WebTheme.inkOf(context),
                 () => onOpen(title, WorkStatusFilter.all),
@@ -1521,7 +1521,7 @@ class ManagerReport extends StatelessWidget {
               ),
               _figure(
                 context,
-                'Completed',
+                'Done',
                 '${totals.completed}',
                 WebTheme.brandOf(context),
                 () => onOpen('Completed $title', WorkStatusFilter.completed),
@@ -1529,7 +1529,7 @@ class ManagerReport extends StatelessWidget {
               ),
               _figure(
                 context,
-                'Pending',
+                'Not done',
                 '${totals.pending}',
                 WebTheme.inkOf(context),
                 () => onOpen('Pending $title', WorkStatusFilter.pending),
@@ -1542,7 +1542,7 @@ class ManagerReport extends StatelessWidget {
             children: [
               _figure(
                 context,
-                'Overdue',
+                'Past due',
                 '${totals.overdue}',
                 WebTheme.danger,
                 () => onOpen('Overdue $title', WorkStatusFilter.overdue),
@@ -1558,7 +1558,7 @@ class ManagerReport extends StatelessWidget {
               ),
               _figure(
                 context,
-                'Delayed',
+                'Done late',
                 delayed == null ? '—' : '$delayed',
                 WebTheme.warning,
                 () => onOpen('Delayed $title', WorkStatusFilter.delayed),
@@ -1568,34 +1568,34 @@ class ManagerReport extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Overdue $noun are part of Pending (${totals.pending} includes ${totals.overdue} overdue).',
+            'Past due $noun are still not done (${totals.overdue} of ${totals.pending} not done are past the due date).',
             style: TextStyle(fontSize: 12, color: WebTheme.mutedOf(context)),
           ),
           const SizedBox(height: 10),
           _ratioBar(
             context,
-            'Completed %',
+            'Done %',
             completedPct,
             WebTheme.brandOf(context),
             totals.total <= 0
                 ? ''
-                : '${totals.completed} completed ÷ ${totals.total} total',
+                : '${totals.completed} done ÷ ${totals.total} all',
             motion: play,
           ),
           _ratioBar(
             context,
-            'On-time %',
+            'On time %',
             onTimePct,
             WebTheme.inkOf(context),
-            onTime == null ? '' : '$onTime on time ÷ $timed completed',
+            onTime == null ? '' : '$onTime done on time ÷ $timed done',
             motion: play,
           ),
           _ratioBar(
             context,
-            'Delayed %',
+            'Done late %',
             delayedPct,
             WebTheme.warning,
-            delayed == null ? '' : '$delayed delayed ÷ $timed completed',
+            delayed == null ? '' : '$delayed done late ÷ $timed done',
             motion: play,
           ),
         ],
@@ -1637,7 +1637,7 @@ class ManagerReport extends StatelessWidget {
                 children: [
                   Text(
                     label,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,

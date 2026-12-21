@@ -492,23 +492,23 @@ class DirectorReport extends StatelessWidget {
         const SizedBox(height: 10),
         _metricRow([
           _scoreTile('Total goals', '${goals.total}', white, () => onOpenGoals('Goals', WorkStatusFilter.all)),
-          _scoreTile('Completed', '${goals.completed}', green, () => onOpenGoals('Completed Goals', WorkStatusFilter.completed)),
-          _scoreTile('Pending', '${goals.pending}', white, () => onOpenGoals('Pending Goals', WorkStatusFilter.pending)),
-          _scoreTile('Overdue', '${goals.overdue}', goals.overdue > 0 ? red : white, () => onOpenGoals('Overdue Goals', WorkStatusFilter.overdue)),
+          _scoreTile('Done', '${goals.completed}', green, () => onOpenGoals('Completed Goals', WorkStatusFilter.completed)),
+          _scoreTile('Not done', '${goals.pending}', white, () => onOpenGoals('Pending Goals', WorkStatusFilter.pending)),
+          _scoreTile('Past due', '${goals.overdue}', goals.overdue > 0 ? red : white, () => onOpenGoals('Overdue Goals', WorkStatusFilter.overdue)),
         ]),
         const SizedBox(height: 10),
         _metricRow([
           _scoreTile('Total tasks', '${tasks.total}', white, () => onOpenTasks('Tasks', WorkStatusFilter.all)),
-          _scoreTile('Completed', '${tasks.completed}', green, () => onOpenTasks('Completed Tasks', WorkStatusFilter.completed)),
-          _scoreTile('Pending', '${tasks.pending}', white, () => onOpenTasks('Pending Tasks', WorkStatusFilter.pending)),
-          _scoreTile('Overdue', '${tasks.overdue}', tasks.overdue > 0 ? red : white, () => onOpenTasks('Overdue Tasks', WorkStatusFilter.overdue)),
+          _scoreTile('Done', '${tasks.completed}', green, () => onOpenTasks('Completed Tasks', WorkStatusFilter.completed)),
+          _scoreTile('Not done', '${tasks.pending}', white, () => onOpenTasks('Pending Tasks', WorkStatusFilter.pending)),
+          _scoreTile('Past due', '${tasks.overdue}', tasks.overdue > 0 ? red : white, () => onOpenTasks('Overdue Tasks', WorkStatusFilter.overdue)),
         ]),
         const SizedBox(height: 10),
         _metricRow([
-          _scoreTile('Task on-time', _pace(_taskOnTime), green, () => onOpenTasks('On-time Tasks', WorkStatusFilter.onTime)),
-          _scoreTile('Task delayed', _pace(_taskDelayed), amber, () => onOpenTasks('Delayed Tasks', WorkStatusFilter.delayed)),
-          _scoreTile('Goal on-time', _pace(_goalOnTime), green, () => onOpenGoals('On-time Goals', WorkStatusFilter.onTime)),
-          _scoreTile('Goal delayed', _pace(_goalDelayed), amber, () => onOpenGoals('Delayed Goals', WorkStatusFilter.delayed)),
+          _scoreTile('Tasks on time', _pace(_taskOnTime), green, () => onOpenTasks('On-time Tasks', WorkStatusFilter.onTime)),
+          _scoreTile('Tasks done late', _pace(_taskDelayed), amber, () => onOpenTasks('Delayed Tasks', WorkStatusFilter.delayed)),
+          _scoreTile('Goals on time', _pace(_goalOnTime), green, () => onOpenGoals('On-time Goals', WorkStatusFilter.onTime)),
+          _scoreTile('Goals done late', _pace(_goalDelayed), amber, () => onOpenGoals('Delayed Goals', WorkStatusFilter.delayed)),
         ]),
       ],
     );
@@ -638,7 +638,7 @@ class DirectorReport extends StatelessWidget {
             children: [
               Text(
                 label.toUpperCase(),
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Color(0x99FFFFFF),

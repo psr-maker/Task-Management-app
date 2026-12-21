@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:staff_work_track/Models/rolesmodel.dart';
+import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/core/theme/web_theme.dart';
 import 'package:staff_work_track/core/widgets/web_ui.dart';
 import 'package:staff_work_track/services/auth_service.dart';
@@ -24,6 +25,10 @@ class _CreateUsersState extends State<CreateUsers> {
 
   String? selectedDepartment;
   Role? selectedRole;
+  final Set<String> consultantDepartments = {};
+
+  bool get _isConsultantRole =>
+      selectedRole != null && AppRoles.isConsultant(selectedRole!.name);
 
   String? _topMessage;
   bool _isErrorMessage = true;
@@ -95,6 +100,14 @@ class _CreateUsersState extends State<CreateUsers> {
       return;
     }
 
+    if (_isConsultantRole && consultantDepartments.isEmpty) {
+      showTopMessage(
+        "Select the departments this consultant may view",
+        isError: true,
+      );
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
@@ -109,6 +122,17 @@ class _CreateUsersState extends State<CreateUsers> {
         // Send Role ID, not Role Name
         role: selectedRole!.id.toString(),
       );
+
+      if (_isConsultantRole) {
+        final userId = int.tryParse('${response['userId'] ?? response['UserId'] ?? ''}');
+        if (userId == null || userId <= 0) {
+          throw Exception('User was created, but consultant departments could not be saved.');
+        }
+        await SuperAdminService.saveConsultantDepartments(
+          userId: userId,
+          departmentNames: consultantDepartments.toList(),
+        );
+      }
 
       showTopMessage(
         response['message'] ??
@@ -276,8 +300,50 @@ class _CreateUsersState extends State<CreateUsers> {
         for (final item in roles)
           DropdownMenuItem(value: item, child: Text(item.name)),
       ],
-      onChanged: (value) => setState(() => selectedRole = value),
+      onChanged: (value) => setState(() {
+        selectedRole = value;
+        if (!_isConsultantRole) consultantDepartments.clear();
+      }),
     );
+    final consultantPicker = !_isConsultantRole
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Departments this consultant may view',
+                  style: TextStyle(
+                    color: WebTheme.mutedOf(context),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final dept in departments)
+                      FilterChip(
+                        label: Text(dept.toString()),
+                        selected: consultantDepartments.contains(dept.toString()),
+                        onSelected: (selected) {
+                          setState(() {
+                            if (selected) {
+                              consultantDepartments.add(dept.toString());
+                            } else {
+                              consultantDepartments.remove(dept.toString());
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          );
     if (!web) {
       return Column(
         children: [
@@ -288,6 +354,7 @@ class _CreateUsersState extends State<CreateUsers> {
           department,
           const SizedBox(height: 14),
           role,
+          consultantPicker,
         ],
       );
     }
@@ -310,6 +377,7 @@ class _CreateUsersState extends State<CreateUsers> {
             Expanded(child: role),
           ],
         ),
+        consultantPicker,
       ],
     );
   }

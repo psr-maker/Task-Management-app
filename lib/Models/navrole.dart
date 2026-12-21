@@ -36,4 +36,9 @@ final Map<UserRole, List<NavItem>> roleNavItems = {
     NavItem(Icons.edit_note, "WorkLog"),
     NavItem(Icons.sticky_note_2, "Updates"),
   ],
+
+  UserRole.consultant: [
+    NavItem(Icons.dashboard, "Dashboard"),
+    NavItem(Icons.people, "Users"),
+  ],
 };
