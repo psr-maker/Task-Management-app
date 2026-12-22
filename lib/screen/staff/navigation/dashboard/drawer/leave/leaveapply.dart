@@ -41,11 +41,167 @@ class _LeaveapplyState extends State<Leaveapply> {
   List<Map<String, dynamic>> availableCompensation = [];
 
   static const List<String> leaveCategories = ["CL", "LOP"];
+  static const num clMonthlyQuota = 1;
+  static const List<String> _weekdays = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+
+  List<dynamic> _existingLeaves = [];
 
   @override
   void initState() {
     super.initState();
+    _fillLoginUser();
+    _loadExistingLeaves();
     checkCompensationEligibility();
+  }
+
+  Future<void> _fillLoginUser() async {
+    var name = '';
+    var designation = '';
+    try {
+      final profile = await AuthService.getMyProfile();
+      name = (profile['name'] ?? profile['Name'] ?? '').toString().trim();
+      designation =
+          (profile['designation'] ?? profile['Designation'] ?? '').toString().trim();
+    } catch (_) {}
+    if (name.isEmpty) {
+      final token = await AuthService.getToken();
+      if (token != null) {
+        final fromToken = JwtHelper.displayName(token).trim();
+        if (fromToken.isNotEmpty && fromToken != 'there') name = fromToken;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      if (name.isNotEmpty) nameController.text = name;
+      if (designation.isNotEmpty && designationController.text.trim().isEmpty) {
+        designationController.text = designation;
+      }
+    });
+  }
+
+  Future<void> _loadExistingLeaves() async {
+    try {
+      final leaves = await AdminService.getLeaves();
+      if (!mounted) return;
+      setState(() {
+        _existingLeaves = leaves;
+        if (leaveDays.isNotEmpty) _assignLeaveTypes();
+      });
+    } catch (_) {}
+  }
+
+  static const Color _dateGreen = Color(0xFF166534);
+
+  Widget _dayCaption(DateTime date, {double fontSize = 14}) {
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: TimeUtils.formatDate(date),
+            style: TextStyle(
+              color: _dateGreen,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          TextSpan(
+            text: '  ${_weekdays[date.weekday - 1]}',
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  bool _isSunday(DateTime date) => date.weekday == DateTime.sunday;
+
+  num _dayWeight(String? type) {
+    if (type == 'First Half' || type == 'Second Half') return 0.5;
+    if (type == 'Holiday') return 0;
+    return 1;
+  }
+
+  DateTime? _parseDay(dynamic value) {
+    if (value is DateTime) return DateTime(value.year, value.month, value.day);
+    return TimeUtils.tryParse(value);
+  }
+
+  num _existingClUsed(int year, int month) {
+    num used = 0;
+    for (final raw in _existingLeaves) {
+      if (raw is! Map) continue;
+      final item = Map<String, dynamic>.from(raw);
+      final status = (item['status'] ?? item['Status'] ?? '')
+          .toString()
+          .toLowerCase();
+      if (status == 'rejected') continue;
+      final from = _parseDay(item['fromDate'] ?? item['FromDate']);
+      if (from == null) continue;
+      final to = _parseDay(item['toDate'] ?? item['ToDate']) ?? from;
+      final dayTypes =
+          (item['leaveType'] ?? item['LeaveType'] ?? '').toString().split(',');
+      final categories =
+          (item['leaveTyp'] ?? item['LeaveTyp'] ?? '').toString().split(',');
+      var day = DateTime(from.year, from.month, from.day);
+      final end = DateTime(to.year, to.month, to.day);
+      var index = 0;
+      while (!day.isAfter(end)) {
+        if (day.year == year && day.month == month) {
+          final dayType =
+              index < dayTypes.length ? dayTypes[index].trim() : 'Full Day';
+          final category =
+              index < categories.length ? categories[index].trim() : '';
+          if (category == 'CL' && dayType != 'Holiday') {
+            used += _dayWeight(dayType);
+          }
+        }
+        day = day.add(const Duration(days: 1));
+        index++;
+      }
+    }
+    return used;
+  }
+
+  num _formClUsedBefore(int endIndex, int year, int month) {
+    num used = 0;
+    for (var i = 0; i < endIndex && i < leaveDays.length; i++) {
+      final date = leaveDays[i]['date'];
+      if (date is! DateTime) continue;
+      if (date.year != year || date.month != month) continue;
+      if (leaveDays[i]['type'] == 'Holiday') continue;
+      if (leaveDays[i]['leavetyp'] == 'CL') {
+        used += _dayWeight(leaveDays[i]['type']?.toString());
+      }
+    }
+    return used;
+  }
+
+  void _assignLeaveTypes({int fromIndex = 0}) {
+    for (var i = fromIndex; i < leaveDays.length; i++) {
+      final date = leaveDays[i]['date'];
+      if (date is! DateTime) continue;
+      if (leaveDays[i]['type'] == 'Holiday') continue;
+      final used = _existingClUsed(date.year, date.month) +
+          _formClUsedBefore(i, date.year, date.month);
+      final weight = _dayWeight(leaveDays[i]['type']?.toString());
+      leaveDays[i]['leavetyp'] =
+          used + weight <= clMonthlyQuota ? 'CL' : 'LOP';
+      if (leaveDays[i]['leavetyp'] != 'Compensation') {
+        leaveDays[i]['compensationId'] = null;
+      }
+    }
   }
 
   Future<void> checkCompensationEligibility() async {
@@ -116,13 +272,14 @@ class _LeaveapplyState extends State<Leaveapply> {
     while (!current.isAfter(toDate!)) {
       leaveDays.add({
         "date": current,
-        "type": "Full Day", // Full Day / First Half / Second Half / Holiday
+        "type": _isSunday(current) ? "Holiday" : "Full Day",
         "leavetyp": "CL", // CL / LOP / Compensation
         "compensationId":
             null, // ExtraWork.Id selected when leavetyp == Compensation
       });
       current = current.add(const Duration(days: 1));
     }
+    _assignLeaveTypes();
     calculateTotal();
   }
 
@@ -432,7 +589,9 @@ class _LeaveapplyState extends State<Leaveapply> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: inputField("Name", nameController)),
+                      Expanded(
+                        child: inputField("Name", nameController, readOnly: true),
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: inputField("Designation", designationController),
@@ -440,7 +599,7 @@ class _LeaveapplyState extends State<Leaveapply> {
                     ],
                   )
                 else ...[
-                inputField("Name", nameController),
+                inputField("Name", nameController, readOnly: true),
                 const SizedBox(height: 5),
                 inputField("Designation", designationController),
                 ],
@@ -528,12 +687,7 @@ class _LeaveapplyState extends State<Leaveapply> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                TimeUtils.formatDate(day["date"]),
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.headlineMedium,
-                              ),
+                              _dayCaption(day["date"] as DateTime),
                               const SizedBox(height: 15),
                               Row(
                                 children: [
@@ -578,6 +732,7 @@ class _LeaveapplyState extends State<Leaveapply> {
                                       onChanged: (value) {
                                         setState(() {
                                           leaveDays[index]["type"] = value;
+                                          _assignLeaveTypes(fromIndex: index);
                                           calculateTotal();
                                         });
                                       },
@@ -612,6 +767,31 @@ class _LeaveapplyState extends State<Leaveapply> {
                                             leaveDays[index]["compensationId"] =
                                                 null;
                                           }
+                                          if (value == "CL") {
+                                            final date =
+                                                leaveDays[index]["date"]
+                                                    as DateTime;
+                                            final used = _existingClUsed(
+                                                  date.year,
+                                                  date.month,
+                                                ) +
+                                                _formClUsedBefore(
+                                                  index,
+                                                  date.year,
+                                                  date.month,
+                                                );
+                                            final weight = _dayWeight(
+                                              leaveDays[index]["type"]
+                                                  ?.toString(),
+                                            );
+                                            if (used + weight > clMonthlyQuota) {
+                                              leaveDays[index]["leavetyp"] =
+                                                  "LOP";
+                                            }
+                                          }
+                                          _assignLeaveTypes(
+                                            fromIndex: index + 1,
+                                          );
                                         });
                                       },
                                     ),
@@ -751,7 +931,9 @@ class _LeaveapplyState extends State<Leaveapply> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: inputField("Name", nameController)),
+                      Expanded(
+                        child: inputField("Name", nameController, readOnly: true),
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: inputField("Designation", designationController),
@@ -759,7 +941,7 @@ class _LeaveapplyState extends State<Leaveapply> {
                     ],
                   )
                 else ...[
-                inputField("Name", nameController),
+                inputField("Name", nameController, readOnly: true),
                 inputField("Designation", designationController),
                 ],
                 inputField("Reason", reasonController),
@@ -1088,9 +1270,11 @@ class _LeaveapplyState extends State<Leaveapply> {
     int lines = 1,
     TextInputType? keyboard,
     int? maxLength,
+    bool readOnly = false,
   }) {
     return TextField(
       controller: controller,
+      readOnly: readOnly,
       maxLines: lines,
       keyboardType: keyboard,
       maxLength: maxLength,
@@ -1112,7 +1296,7 @@ class _LeaveapplyState extends State<Leaveapply> {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: date == null ? WebTheme.mutedOf(context) : WebTheme.brandOf(context),
+              color: date == null ? WebTheme.mutedOf(context) : _dateGreen,
             ),
           ),
         ),
@@ -1184,7 +1368,7 @@ class _LeaveapplyState extends State<Leaveapply> {
     return Column(
       children: [
         _webPair(
-          _webBox('Name', _webText(nameController, 'Name')),
+          _webBox('Name', _webText(nameController, 'Name', readOnly: true)),
           _webBox('Designation', _webText(designationController, 'Designation')),
         ),
         Padding(
@@ -1262,10 +1446,7 @@ class _LeaveapplyState extends State<Leaveapply> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            TimeUtils.formatDate(day['date']),
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: WebTheme.brandOf(context)),
-          ),
+          _dayCaption(day['date'] as DateTime, fontSize: 13),
           const SizedBox(height: 6),
           _webPair(
             _webBox(
@@ -1276,6 +1457,7 @@ class _LeaveapplyState extends State<Leaveapply> {
                 onChanged: (value) {
                   setState(() {
                     leaveDays[index]['type'] = value;
+                    _assignLeaveTypes(fromIndex: index);
                     calculateTotal();
                   });
                 },
@@ -1292,6 +1474,17 @@ class _LeaveapplyState extends State<Leaveapply> {
                     if (value != 'Compensation') {
                       leaveDays[index]['compensationId'] = null;
                     }
+                    if (value == 'CL') {
+                      final date = leaveDays[index]['date'] as DateTime;
+                      final used = _existingClUsed(date.year, date.month) +
+                          _formClUsedBefore(index, date.year, date.month);
+                      final weight =
+                          _dayWeight(leaveDays[index]['type']?.toString());
+                      if (used + weight > clMonthlyQuota) {
+                        leaveDays[index]['leavetyp'] = 'LOP';
+                      }
+                    }
+                    _assignLeaveTypes(fromIndex: index + 1);
                   });
                 },
               ),
@@ -1345,7 +1538,7 @@ class _LeaveapplyState extends State<Leaveapply> {
     return Column(
       children: [
         _webPair(
-          _webBox('Name', _webText(nameController, 'Name')),
+          _webBox('Name', _webText(nameController, 'Name', readOnly: true)),
           _webBox('Designation', _webText(designationController, 'Designation')),
         ),
         Padding(
@@ -1411,11 +1604,16 @@ class _LeaveapplyState extends State<Leaveapply> {
     return Text(title, style: Theme.of(context).textTheme.displaySmall);
   }
 
-  Widget inputField(String label, TextEditingController controller) {
+  Widget inputField(
+    String label,
+    TextEditingController controller, {
+    bool readOnly = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: controller,
+        readOnly: readOnly,
         decoration: InputDecoration(
           labelText: label,
           filled: WebPushedChrome.isWeb(context),
@@ -1448,6 +1646,10 @@ class _LeaveapplyState extends State<Leaveapply> {
         leading: const Icon(Icons.calendar_today_outlined),
         title: Text(
           date == null ? label : TimeUtils.formatDate(date),
+          style: TextStyle(
+            color: date == null ? null : _dateGreen,
+            fontWeight: date == null ? null : FontWeight.w600,
+          ),
         ),
         onTap: onTap,
       ),

@@ -10,6 +10,7 @@ class UsersPageBar extends StatelessWidget {
   final VoidCallback? onAdd;
   final String addLabel;
   final String listTitle;
+  final bool showDepartmentHeading;
 
   const UsersPageBar({
     super.key,
@@ -21,6 +22,7 @@ class UsersPageBar extends StatelessWidget {
     this.onAdd,
     this.addLabel = 'Add users',
     this.listTitle = 'Users',
+    this.showDepartmentHeading = true,
   });
 
   @override
@@ -43,22 +45,24 @@ class UsersPageBar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (onDepartmentChanged != null && options.length > 1)
-          PopupMenuButton<String>(
-            tooltip: 'Department',
-            onSelected: onDepartmentChanged,
-            itemBuilder: (context) => [
-              for (final dept in options)
-                PopupMenuItem(
-                  value: dept,
-                  child: Text(_departmentHeading(dept)),
-                ),
-            ],
-            child: Text(_departmentHeading(selected), style: headingStyle),
-          )
-        else
-          Text(_departmentHeading(selected), style: headingStyle),
-        const SizedBox(height: 12),
+        if (showDepartmentHeading) ...[
+          if (onDepartmentChanged != null && options.length > 1)
+            PopupMenuButton<String>(
+              tooltip: 'Department',
+              onSelected: onDepartmentChanged,
+              itemBuilder: (context) => [
+                for (final dept in options)
+                  PopupMenuItem(
+                    value: dept,
+                    child: Text(_departmentHeading(dept)),
+                  ),
+              ],
+              child: Text(_departmentHeading(selected), style: headingStyle),
+            )
+          else
+            Text(_departmentHeading(selected), style: headingStyle),
+          const SizedBox(height: 12),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
             final search = TextField(

@@ -25,6 +25,7 @@ class EmployeeList extends StatefulWidget {
   final bool staffBoard;
   final bool shrinkWrap;
   final bool viewOnly;
+  final bool allowAssignTask;
   const EmployeeList({
     super.key,
     required this.department,
@@ -33,6 +34,7 @@ class EmployeeList extends StatefulWidget {
     this.staffBoard = false,
     this.shrinkWrap = false,
     this.viewOnly = false,
+    this.allowAssignTask = false,
   });
 
   @override
@@ -49,7 +51,12 @@ class _EmployeeListState extends State<EmployeeList> {
   final TaskFilterModel activeFilter = TaskFilterModel();
   final TextEditingController searchController = TextEditingController();
 
-  bool get _listOnly => widget.openReports || widget.staffBoard || widget.viewOnly;
+  bool get _listOnly =>
+      widget.openReports ||
+      widget.staffBoard ||
+      (widget.viewOnly && !widget.allowAssignTask);
+
+  bool get _canManageUsers => isAdmin || widget.allowAssignTask;
 
   Future<void> _openReport(UserModel emp) {
     return Navigator.push(
@@ -153,7 +160,7 @@ class _EmployeeListState extends State<EmployeeList> {
         mainAxisSize: widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
         children: [
           if (isWeb &&
-              isAdmin &&
+              _canManageUsers &&
               !_listOnly &&
               !widget.shrinkWrap)
             Padding(
@@ -165,35 +172,40 @@ class _EmployeeListState extends State<EmployeeList> {
                 selectedDepartment: widget.department,
                 searchController: searchController,
                 onSearchChanged: (_) => setState(() {}),
-                onAdd: () async {
-                  if (selectedEmpIds.isNotEmpty) {
-                    await openFormPage(
-                      context,
-                      Createtask(
-                        assignedToIds: selectedEmpIds.toList(),
-                        assignedDepartments: [widget.department],
-                      ),
-                      maxWidth: 880,
-                    );
-                    return;
-                  }
-                  final result = await openFormPage(
-                    context,
-                    const CreateUsers(),
-                    maxWidth: 680,
-                  );
-                  if (result == true) {
-                    setState(() {
-                      employeesFuture = AdminService.getEmployeesByDepartment(
-                        widget.department,
-                      );
-                    });
-                  }
-                },
+                showDepartmentHeading: !widget.allowAssignTask,
+                onAdd: widget.allowAssignTask && selectedEmpIds.isEmpty
+                    ? null
+                    : () async {
+                        if (selectedEmpIds.isNotEmpty) {
+                          await openFormPage(
+                            context,
+                            Createtask(
+                              assignedToIds: selectedEmpIds.toList(),
+                              assignedDepartments: [widget.department],
+                              initialIsTask: widget.allowAssignTask,
+                            ),
+                            maxWidth: 880,
+                          );
+                          return;
+                        }
+                        final result = await openFormPage(
+                          context,
+                          const CreateUsers(),
+                          maxWidth: 680,
+                        );
+                        if (result == true) {
+                          setState(() {
+                            employeesFuture =
+                                AdminService.getEmployeesByDepartment(
+                              widget.department,
+                            );
+                          });
+                        }
+                      },
                 addLabel: selectedEmpIds.isNotEmpty ? 'Add Task' : 'Add users',
               ),
             )
-          else if (widget.viewOnly)
+          else if (widget.viewOnly && !widget.allowAssignTask)
             Row(
               children: [
                 Expanded(
@@ -208,7 +220,7 @@ class _EmployeeListState extends State<EmployeeList> {
                 ),
               ],
             )
-          else if (isAdmin && !_listOnly)
+          else if (_canManageUsers && !_listOnly)
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -252,10 +264,11 @@ class _EmployeeListState extends State<EmployeeList> {
                         Createtask(
                           assignedToIds: selectedEmpIds.toList(),
                           assignedDepartments: [widget.department],
+                          initialIsTask: widget.allowAssignTask,
                         ),
                         maxWidth: 880,
                       );
-                    } else {
+                    } else if (!widget.allowAssignTask) {
                       final result = await openFormPage(
                         context,
                         const CreateUsers(),
@@ -271,13 +284,16 @@ class _EmployeeListState extends State<EmployeeList> {
                       }
                     }
                   },
-                  child: Chip(
-                    backgroundColor: Theme.of(context).colorScheme.secondary,
-                    label: Text(
-                      selectedEmpIds.isNotEmpty ? "Add Task" : "Users +",
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
+                  child: selectedEmpIds.isEmpty && widget.allowAssignTask
+                      ? const SizedBox.shrink()
+                      : Chip(
+                          backgroundColor:
+                              Theme.of(context).colorScheme.secondary,
+                          label: Text(
+                            selectedEmpIds.isNotEmpty ? "Add Task" : "Users +",
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -318,7 +334,7 @@ class _EmployeeListState extends State<EmployeeList> {
                     users: filteredEmployees,
                     shrinkWrap: widget.shrinkWrap,
                     selectedIds: selectedEmpIds,
-                    selectionMode: _listOnly ? false : isSelectionMode,
+                    selectionMode: !_listOnly && isSelectionMode,
                     onToggle: (emp) => _toggleSelection(emp.userId),
                     onTap: (emp) async {
                       if (!_listOnly && isSelectionMode) {

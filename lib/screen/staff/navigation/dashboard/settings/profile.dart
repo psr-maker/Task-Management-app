@@ -69,8 +69,11 @@ class _SettingsState extends State<Profile> {
             final data = snapshot.data ?? {};
 
             String getValue(String key) {
-              final value = data[key];
-              if (value == null || value.toString().isEmpty) return "-";
+              final pascal = key.isEmpty
+                  ? key
+                  : '${key[0].toUpperCase()}${key.substring(1)}';
+              final value = data[key] ?? data[pascal];
+              if (value == null || value.toString().trim().isEmpty) return "-";
               return value.toString();
             }
 

@@ -31,6 +31,7 @@ import 'package:staff_work_track/screen/super%20admin/Navigation/dashboard/drawe
 import 'package:staff_work_track/screen/super%20admin/Navigation/dashboard/drawer/points.dart';
 import 'package:staff_work_track/screen/super%20admin/Navigation/dashboard/settings/settings.dart';
 import 'package:staff_work_track/core/constant/division_config.dart';
+import 'package:staff_work_track/screen/service/service_complaints.dart';
 import 'package:staff_work_track/core/theme/web_theme.dart';
 import 'package:staff_work_track/services/superadmin_service.dart';
 import 'package:staff_work_track/services/announ_service.dart';
@@ -196,7 +197,7 @@ class _AdminState extends State<AdminDashboard> {
     // A page opened from the sidebar covers the dashboard; close it first so
     // the profile is actually visible.
     WebShellScope.closeOpenPages();
-    setState(() => isManagerView = false);
+    setState(() => isManagerView = !isManagerView);
   }
 
   void _openDepartmentWarnings() {
@@ -346,7 +347,9 @@ class _AdminState extends State<AdminDashboard> {
   Widget build(BuildContext context) {
     _LiveProfile.register(_showMyProfile);
     final isWeb = !AppLayout.isMobile(context);
-    if (isManagerView) {
+    final pageOpen =
+        WebShellScope.contentNavigator.currentState?.canPop() ?? false;
+    if (!pageOpen) {
       bindWebHeader(
         context,
         overdueCount: apiWarningCount,
@@ -355,8 +358,13 @@ class _AdminState extends State<AdminDashboard> {
         onSettings: _openSettings,
         menuItems: _sidebarMenu(),
         menuOwner: this,
-        viewTitle: '${_roleName()} view',
-        viewSubtitle: 'Department performance',
+        viewTitle: isManagerView ? '${_roleName()} view' : 'My profile',
+        viewSubtitle: isManagerView
+            ? (widget.department.trim().isEmpty
+                ? 'Department performance'
+                : widget.department.trim())
+            : 'Your own performance',
+        selfView: false,
       );
     }
 
@@ -435,6 +443,7 @@ class _AdminState extends State<AdminDashboard> {
                   warningCount: apiWarningCount,
                   dueSoonGoals: dueSoonGoalCount,
                   dueSoonTasks: dueSoonTaskCount,
+                  roleLabel: widget.viewOnly ? 'Consultant' : 'Manager',
                   onWarnings: widget.onBack != null && apiWarningCount == 0
                       ? null
                       : _openDepartmentWarnings,
@@ -460,7 +469,6 @@ class _AdminState extends State<AdminDashboard> {
               },
             )
           : StaffDashboard(
-              backToLabel: AppRoles.goToDashboardLabel(widget.role),
               onBackToManager: () {
                 if (!mounted) return;
                 setState(() {
@@ -599,12 +607,34 @@ class _AdminState extends State<AdminDashboard> {
         AppRoles.isManager(widget.role);
 
     return [
-      if (_team.isNotEmpty)
+      if (!widget.viewOnly && _team.isNotEmpty)
         WebMenuItem(
           icon: Icons.groups_rounded,
           label: 'Team',
           group: 'Work',
           onTap: () => open(const TeamGoalsPage()),
+        ),
+      if (!widget.viewOnly &&
+          DivisionConfig.isServiceDepartment(widget.department)) ...[
+        WebMenuItem(
+          icon: Icons.report_problem_outlined,
+          label: 'Warranty Complaints',
+          group: 'Work',
+          onTap: () => open(const WarrantyComplaintsPage()),
+        ),
+        WebMenuItem(
+          icon: Icons.table_chart_outlined,
+          label: 'Warranty Reports',
+          group: 'Work',
+          onTap: () => open(const WarrantyReportsPage()),
+        ),
+      ],
+      if (DivisionConfig.isResearchDepartment(widget.department))
+        WebMenuItem(
+          icon: Icons.table_chart_outlined,
+          label: 'Warranty Reports',
+          group: 'Work',
+          onTap: () => open(const WarrantyReportsPage()),
         ),
       if (widget.onBack != null)
         WebMenuItem(
@@ -620,6 +650,7 @@ class _AdminState extends State<AdminDashboard> {
         group: 'Performance',
         onTap: () => open(const ProductivityCalculationPage()),
       ),
+      if (!widget.viewOnly) ...[
       WebMenuItem(
         icon: Icons.task_alt_rounded,
         label: 'Task Performance',
@@ -632,6 +663,7 @@ class _AdminState extends State<AdminDashboard> {
         group: 'Performance',
         onTap: () => open(BehaviourScoreDisplay(Dept: widget.department)),
       ),
+      ],
       WebMenuItem(
         icon: Icons.work_history_rounded,
         label: 'Work Logs',
@@ -675,13 +707,13 @@ class _AdminState extends State<AdminDashboard> {
         group: 'Administration',
         onTap: () => open(const TaskRemovalRequest()),
       ),
-      ],
       WebMenuItem(
         icon: Icons.manage_search_rounded,
         label: 'Audit Logs',
         group: 'Administration',
         onTap: () => open(const AuditLogPage()),
       ),
+      ],
       if (isAccountsManager) ...[
         WebMenuItem(
           icon: Icons.fact_check_rounded,
@@ -716,12 +748,13 @@ class _AdminState extends State<AdminDashboard> {
           onTap: () => open(const HrWarningsPage()),
         ),
       ],
-      if (widget.onBack == null)
+      if (widget.onBack == null && !widget.viewOnly)
         WebMenuItem(
           icon: Icons.person_outline_rounded,
           label: 'My Profile',
           group: 'Profile',
           stamp: 1,
+          selected: !isManagerView,
           onTap: _LiveProfile.open,
         ),
     ];

@@ -1526,7 +1526,7 @@ class _GoalCardState extends State<GoalCard> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(
-          widget.goal["title"] ?? "",
+          _displayTitle(),
           style: Theme.of(context).textTheme.headlineLarge,
         ),
         content: const Text("What do you want to do with this goal?"),
@@ -1676,6 +1676,9 @@ class _GoalCardState extends State<GoalCard> {
       tasks: isYearly ? null : tasks,
       preferMonthTotals: isYearly,
     );
+    final warranty = _isWarrantyGoal(widget.goal);
+    final warrantyCount = warranty ? _warrantyCount(widget.goal) : 0;
+    final warrantyOverdue = !warranty && isOverdueItem(widget.goal);
     // Result chip only once all tasks are finished.
     final allTasksDone =
         taskCounts.total > 0 && taskCounts.done >= taskCounts.total;
@@ -1688,10 +1691,10 @@ class _GoalCardState extends State<GoalCard> {
           color: WebTheme.surfaceOf(context),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isOverdueItem(widget.goal)
+            color: warrantyOverdue
                 ? const Color(0xFFDC2626)
                 : WebTheme.lineOf(context),
-            width: isOverdueItem(widget.goal) ? 1.6 : 1.2,
+            width: warrantyOverdue ? 1.6 : 1.2,
           ),
         ),
         child: Column(
@@ -1732,7 +1735,7 @@ class _GoalCardState extends State<GoalCard> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  widget.goal["title"] ?? "",
+                                  _displayTitle(),
                                   style: Theme.of(
                                     context,
                                   ).textTheme.displaySmall?.copyWith(
@@ -1771,9 +1774,9 @@ class _GoalCardState extends State<GoalCard> {
                               ],
                             ),
                           const SizedBox(height: 10),
-                          // Percent goals show the achieved % bar below instead
-                          // of the task-count bar.
-                          if (achievement == null)
+                          if (warranty)
+                            _warrantyProgress(warrantyCount),
+                          if (!warranty && achievement == null)
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1797,7 +1800,7 @@ class _GoalCardState extends State<GoalCard> {
                               ),
                             ],
                           ),
-                          if (achievement == null) ...[
+                          if (!warranty && achievement == null) ...[
                             const SizedBox(height: 6),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(6),
@@ -1809,7 +1812,7 @@ class _GoalCardState extends State<GoalCard> {
                               ),
                             ),
                           ],
-                          if (achievement != null) ...[
+                          if (!warranty && achievement != null) ...[
                             SizedBox(
                               height: 0,
                             ),
@@ -1828,7 +1831,7 @@ class _GoalCardState extends State<GoalCard> {
                             ),
                             const SizedBox(height: 8),
                           ],
-                          if (quantity != null) ...[
+                          if (!warranty && quantity != null) ...[
                             _quantityStrip(quantity),
                             if (taskCounts.total > 0) ...[
                               const SizedBox(height: 6),
@@ -1841,7 +1844,7 @@ class _GoalCardState extends State<GoalCard> {
                               ),
                             ],
                           ],
-                          if (quantity == null && achievement != null) ...[
+                          if (!warranty && quantity == null && achievement != null) ...[
                             _percentBar(achievement),
                             if (taskCounts.total > 0) ...[
                               const SizedBox(height: 6),
@@ -1870,15 +1873,20 @@ class _GoalCardState extends State<GoalCard> {
                                       goalType,
                                       Theme.of(context).colorScheme.secondary,
                                     ),
-                                  _badge(
-                                    widget.goal["status"] ?? "",
-                                    statusColor,
-                                  ),
+                                  if (!warranty || warrantyCount > 0)
+                                    _badge(
+                                      warranty
+                                          ? "Negative"
+                                          : (widget.goal["status"] ?? ""),
+                                      warranty
+                                          ? const Color(0xFFB91C1C)
+                                          : statusColor,
+                                    ),
                                   _badge(
                                     widget.goal["priority"] ?? "",
                                     priorityColor,
                                   ),
-                                  if (isOverdueItem(widget.goal))
+                                  if (warrantyOverdue)
                                     _badge(
                                       "Overdue",
                                       const Color(0xFFDC2626),
@@ -2056,6 +2064,22 @@ class _GoalCardState extends State<GoalCard> {
       });
     final rows = <Widget>[];
     for (final month in sorted) {
+      if (_isWarrantyGoal(month)) {
+        final count = _warrantyCount(month);
+        rows.add(
+          _monthBar(
+            label: _monthLabel(month),
+            fill: count <= 0 ? 0 : (count / 100).clamp(0.0, 1.0),
+            color: count <= 0
+                ? Colors.grey.shade500
+                : const Color(0xFFB91C1C),
+            detail: count <= 0
+                ? '0 complaints'
+                : '$count complaints · Negative',
+          ),
+        );
+        continue;
+      }
       final tasks = month['tasks'] ?? month['Tasks'];
       final quantity = goalQuantityView(
         month,
@@ -2195,6 +2219,83 @@ class _GoalCardState extends State<GoalCard> {
               fontWeight: FontWeight.w700,
               color: color,
             ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  bool _isWarrantyGoal(Map goal) {
+    final type = (goal['performanceType'] ?? goal['PerformanceType'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    if (type == 'warranty') return true;
+    final title = (goal['title'] ?? goal['Title'] ?? '')
+        .toString()
+        .trim()
+        .toLowerCase();
+    return title == 'warranty complaints' ||
+        title.startsWith('warranty complaints ');
+  }
+
+  String _displayTitle() {
+    final title = (widget.goal["title"] ?? "").toString();
+    if (!_isWarrantyGoal(widget.goal)) return title;
+    final goalType =
+        (widget.goal["goalType"] ?? widget.goal["GoalType"] ?? "")
+            .toString()
+            .toLowerCase();
+    if (goalType != 'yearly' && _monthlyGoalsOf(widget.goal).isEmpty) {
+      return title;
+    }
+    final start = DateTime.tryParse(
+      '${widget.goal["startDate"] ?? widget.goal["StartDate"] ?? ''}',
+    );
+    if (start == null) return title.isEmpty ? 'Warranty Complaints' : title;
+    if (title.contains('${start.year}')) return title;
+    return 'Warranty Complaints ${start.year}';
+  }
+
+  int _warrantyCount(Map goal) {
+    final achieved = goal['achievedPercent'] ?? goal['AchievedPercent'];
+    if (achieved is num) return achieved.round();
+    return int.tryParse('$achieved') ?? 0;
+  }
+
+  Widget _warrantyProgress(int count) {
+    final color = count <= 0 ? Colors.grey.shade700 : const Color(0xFFB91C1C);
+    final fill = count <= 0 ? 0.0 : (count / 100).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 2,
+          children: [
+            Text(
+              'Warranty complaints',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            Text(
+              '$count',
+              style: TextStyle(fontWeight: FontWeight.w800, color: color),
+            ),
+            if (count > 0)
+              Text(
+                'Negative',
+                style: TextStyle(fontWeight: FontWeight.w800, color: color),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            minHeight: 8,
+            value: fill,
+            backgroundColor: Colors.grey.shade300,
+            color: color,
           ),
         ),
       ],

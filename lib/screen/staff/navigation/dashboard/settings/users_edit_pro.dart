@@ -54,21 +54,26 @@ class _UserEditProfileState extends State<UserEditProfile> {
   void _initData(Map<String, dynamic> d) {
     if (_init) return;
 
-    _name.text = d['name'] ?? '';
-    _email.text = d['email'] ?? '';
-    _blood.text = d['bloodGroup'] ?? '';
-    _dob.text = AppHelpers.formatDate(d['dateOfBirth']);
-    _contact.text = d['contactNumber'] ?? '';
-    _emergency.text = d['emergencyContact'] ?? '';
-    _address.text = d['address'] ?? '';
+    String field(String key) {
+      final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
+      return (d[key] ?? d[pascal] ?? '').toString();
+    }
 
-    _empId.text = d['employeeId'] ?? '';
-    _designation.text = d['designation'] ?? '';
-    _department.text = d['department'] ?? '';
-    _doj.text = AppHelpers.formatDate(d['dateOfJoining']);
-    _manager.text = d['reportingManager'] ?? '';
+    _name.text = field('name');
+    _email.text = field('email');
+    _blood.text = field('bloodGroup');
+    _dob.text = AppHelpers.formatDate(field('dateOfBirth'));
+    _contact.text = field('contactNumber');
+    _emergency.text = field('emergencyContact');
+    _address.text = field('address');
 
-    gender = d['gender'];
+    _empId.text = field('employeeId');
+    _designation.text = field('designation');
+    _department.text = field('department');
+    _doj.text = AppHelpers.formatDate(field('dateOfJoining'));
+    _manager.text = field('reportingManager');
+
+    gender = field('gender').isEmpty ? null : field('gender');
 
     _init = true;
   }

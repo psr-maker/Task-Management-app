@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:staff_work_track/screen/service/service_complaints.dart';
 import 'package:staff_work_track/screen/staff/navigation/dashboard/my_profile_page.dart';
 import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/core/widgets/load_error.dart';
@@ -371,16 +372,20 @@ class _OverallReportsTabState extends State<SuperAdminDashboard> {
   Widget build(BuildContext context) {
     final isWeb = !AppLayout.isMobile(context);
     final warnings = apiWarningCount;
-    bindWebHeader(
-      context,
-      overdueCount: warnings,
-      onOverdue: _openWarnings,
-      onReports: _openReports,
-      onSettings: _openSettings,
-      menuItems: _sidebarMenu(),
-      viewTitle: '${_roleTitle.isEmpty ? 'Director' : _roleTitle} view',
-      viewSubtitle: 'Company performance',
-    );
+    final profileOpen =
+        WebShellScope.contentNavigator.currentState?.canPop() ?? false;
+    if (!profileOpen) {
+      bindWebHeader(
+        context,
+        overdueCount: warnings,
+        onOverdue: _openWarnings,
+        onReports: _openReports,
+        onSettings: _openSettings,
+        menuItems: _sidebarMenu(),
+        viewTitle: '${_roleTitle.isEmpty ? 'Director' : _roleTitle} view',
+        viewSubtitle: 'Company performance',
+      );
+    }
 
     return Scaffold(
       drawer: isWeb ? null : _buildDrawer(context),
@@ -585,6 +590,12 @@ List<WebMenuItem> directorShellMenu(BuildContext context) {
   }
 
   return [
+    WebMenuItem(
+      icon: Icons.table_chart_outlined,
+      label: 'Warranty Reports',
+      group: 'Work Management',
+      onTap: () => open(const WarrantyReportsPage()),
+    ),
     WebMenuItem(
       icon: Icons.work_history_rounded,
       label: 'Work Logs',

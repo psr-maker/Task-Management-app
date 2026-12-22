@@ -8,7 +8,10 @@ import 'package:staff_work_track/core/widgets/msgsnackbar.dart';
 import 'package:staff_work_track/screen/authen/login_selection.dart';
 import 'package:staff_work_track/screen/super%20admin/Navigation/dashboard/settings/add_dept.dart';
 import 'package:staff_work_track/screen/super%20admin/Navigation/dashboard/settings/roles/roles.dart';
+import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/services/auth_service.dart';
+import 'package:staff_work_track/services/superadmin_service.dart';
+import 'package:staff_work_track/utils/jwt_helper.dart';
 
 class Settings extends StatefulWidget {
   const Settings({super.key});
@@ -56,6 +59,21 @@ class Settings extends StatefulWidget {
 
 class _SettingsState extends State<Settings> {
   bool _isLoading = false;
+  bool _consultant = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRole();
+  }
+
+  Future<void> _loadRole() async {
+    final token = await AuthService.getToken();
+    final role = token == null ? null : JwtHelper.getRole(token);
+    await SuperAdminService.ensureRolesLoaded();
+    if (!mounted) return;
+    setState(() => _consultant = AppRoles.isConsultant(role));
+  }
   Future<void> logout() async {
     setState(() => _isLoading = true);
 
@@ -120,6 +138,7 @@ class _SettingsState extends State<Settings> {
               },
             ),
           ),
+          if (!_consultant) ...[
           const SizedBox(height: 30),
 
           /// ===== ORGANIZATION =====
@@ -152,6 +171,7 @@ class _SettingsState extends State<Settings> {
               );
             },
           ),
+          ],
           const SizedBox(height: 30),
           Settings._sectionTitle("About"),
           const SizedBox(height: 10),

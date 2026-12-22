@@ -118,6 +118,26 @@ class DivisionConfig {
         .trim();
   }
 
+  static bool isServiceDepartment(String? department) {
+    return normalize(department ?? '') == 'service';
+  }
+
+  static bool isResearchDepartment(String? department) {
+    final value = (department ?? '').trim().toLowerCase();
+    if (value.isEmpty) return false;
+    if (value.contains('r&d') || value.contains('r & d') || value.contains('r and d')) {
+      return true;
+    }
+    if (value.contains('research')) return true;
+    final compact = value.replaceAll(RegExp(r'[^a-z0-9]'), '');
+    return compact == 'rd' ||
+        compact == 'rnd' ||
+        compact == 'randd' ||
+        compact == 'rddepartment' ||
+        compact == 'rnddepartment' ||
+        compact == 'randddepartment';
+  }
+
   static bool isAllowedDepartment(String? department, List<String> allowed) {
     if (department == null || department.trim().isEmpty) return false;
     final key = normalize(department);

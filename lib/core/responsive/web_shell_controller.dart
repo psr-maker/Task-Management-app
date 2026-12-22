@@ -148,6 +148,7 @@ void bindWebHeader(
   String? viewTitle,
   String? viewSubtitle,
   bool selfView = false,
+  bool forceMenu = false,
 }) {
   final controller = WebShellScope.maybeOf(context);
   if (controller == null) return;
@@ -163,6 +164,7 @@ void bindWebHeader(
       onSettings: onSettings,
       menuItems: menuItems,
       menuOwner: menuOwner,
+      forceMenu: forceMenu,
     );
   });
 }

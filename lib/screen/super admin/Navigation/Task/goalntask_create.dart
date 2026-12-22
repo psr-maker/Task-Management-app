@@ -100,6 +100,7 @@ class _CreateTaskPageState extends State<Createtask> {
   bool _isErrorMessage = true;
   bool _showTopMessage = false;
   bool isTask = false;
+  bool _taskOnly = false;
   List<dynamic> goalsList = [];
   String _goalType = 'Monthly';
   bool _loadingUsers = true;
@@ -113,6 +114,18 @@ class _CreateTaskPageState extends State<Createtask> {
   final List<_QuantityShare> _quantityShares = [];
   final List<_MonthlySubGoal> _subGoals = [];
   bool _monthsWereGenerated = false;
+
+  Future<void> _lockConsultantToTask() async {
+    final token = await AuthService.getToken();
+    final role = token == null ? null : JwtHelper.getRole(token);
+    await SuperAdminService.ensureRolesLoaded();
+    if (!AppRoles.isConsultant(role)) return;
+    if (!mounted) return;
+    setState(() {
+      _taskOnly = true;
+      isTask = true;
+    });
+  }
 
   TimeOfDay? _parseTimeOfDay(String? value) {
     if (value == null || value.isEmpty) return null;
@@ -176,6 +189,7 @@ class _CreateTaskPageState extends State<Createtask> {
     }
 
     loadGoals();
+    _lockConsultantToTask();
     for (final user in widget.assignedUsers) {
       _rememberUser(user);
     }
@@ -1181,6 +1195,10 @@ class _CreateTaskPageState extends State<Createtask> {
   }
 
   Future<void> _createGoal() async {
+    if (_taskOnly) {
+      showTopMessage("Consultants can assign tasks only", isError: true);
+      return;
+    }
     if (goalTitleController.text.trim().isEmpty ||
         selectedPriority == null ||
         goalStartDate == null ||
@@ -1503,6 +1521,7 @@ class _CreateTaskPageState extends State<Createtask> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 25),
+                  if (!_taskOnly)
                   Center(
                     child: ToggleButtons(
                       borderRadius: BorderRadius.circular(10),
@@ -1551,7 +1570,7 @@ class _CreateTaskPageState extends State<Createtask> {
                       text: "Create",
                       isLoading: _isLoading,
                       onPressed: () {
-                        if (isTask) {
+                        if (isTask || _taskOnly) {
                           _createTask();
                         } else {
                           _createGoal();
@@ -1612,7 +1631,7 @@ class _CreateTaskPageState extends State<Createtask> {
                       ),
                     ),
                     const SizedBox(width: 16),
-                    _webModeSwitch(),
+                    if (!_taskOnly) _webModeSwitch(),
                     const Spacer(),
                     FilledButton(
                       style: FilledButton.styleFrom(
@@ -1624,7 +1643,7 @@ class _CreateTaskPageState extends State<Createtask> {
                       onPressed: _isLoading
                           ? null
                           : () {
-                              if (isTask) {
+                              if (isTask || _taskOnly) {
                                 _createTask();
                               } else {
                                 _createGoal();

@@ -158,52 +158,22 @@ class _AllgoalsState extends State<Allgoals> {
     final userId = int.tryParse(JwtHelper.getuid(token)?.toString() ?? "");
     if (userId == null) return [];
 
-    final goalFuture = () async {
-      try {
-        return await AdminService.getusergoalbyid(userId);
-      } catch (e) {
-        debugPrint(e.toString());
-        return <dynamic>[];
-      }
-    }();
-    final detailedFuture = () async {
-      try {
-        return await SuperAdminService.getGoals();
-      } catch (e) {
-        debugPrint(e.toString());
-        return <dynamic>[];
-      }
-    }();
-    final taskFuture = () async {
-      try {
-        return await AdminService.getAdminTasks(userId);
-      } catch (e) {
-        debugPrint(e.toString());
-        return <Map<String, dynamic>>[];
-      }
-    }();
+    List<dynamic> mine = [];
+    try {
+      mine = await AdminService.getusergoalbyid(userId);
+    } catch (e) {
+      debugPrint(e.toString());
+    }
 
-    final mine = await goalFuture;
-    final detailed = await detailedFuture;
-    final tasks = await taskFuture;
-
-    final byCode = _quantityByCode(detailed);
-    final merged = _mergeGoalLists([mine, detailed]);
     final goals = _goalsVisibleTo(
-      merged,
+      mine,
       userId,
       listedMonthKeys: _listedMonthKeys(mine),
       listedYearlyKeys: _listedYearlyKeys(mine),
     );
     for (final goal in goals) {
-      _keepLoginUserTasks(goal, byCode, {userId});
+      _keepLoginUserTasks(goal, const {}, {userId});
     }
-
-    await _attachRelatedTasks(
-      goals,
-      withTasks: detailed,
-      extraTasks: tasks,
-    );
     return goals;
   }
 
@@ -299,7 +269,8 @@ class _AllgoalsState extends State<Allgoals> {
   Future<void> loadGoals({bool showLoader = false}) async {
     try {
       if (showLoader && mounted) setState(() => isLoading = true);
-      final directory = _loadDepartmentDirectory();
+      final directory =
+          widget.onlyMine ? Future<void>.value() : _loadDepartmentDirectory();
       final data = await _fetchGoals();
       await directory;
       if (!mounted) return;
@@ -309,6 +280,7 @@ class _AllgoalsState extends State<Allgoals> {
         goals = tree;
         isLoading = false;
       });
+      if (widget.onlyMine) return;
       await Future.wait(tree.map((node) async {
         try {
           await enrichGoalTaskQuantities(node.goal);
@@ -693,8 +665,12 @@ Map<String, dynamic> _normalizeGoal(dynamic raw) {
           .toString();
   goal["createdByName"] = goal["createdByName"] ?? goal["assignBy"] ?? "";
   goal["parentGoalId"] = goal["parentGoalId"] ?? goal["ParentGoalId"];
-  goal["startDate"] = goal["startDate"]?.toString();
-  goal["dueDate"] = goal["dueDate"]?.toString();
+  goal["startDate"] = (goal["startDate"] ?? goal["StartDate"])?.toString();
+  goal["dueDate"] = (goal["dueDate"] ?? goal["DueDate"])?.toString();
+  goal["performanceType"] =
+      goal["performanceType"] ?? goal["PerformanceType"] ?? "";
+  goal["achievedPercent"] =
+      goal["achievedPercent"] ?? goal["AchievedPercent"];
   goal["targetQuantity"] =
       goal["targetQuantity"] ?? goal["TargetQuantity"] ?? 0;
   goal["completedQuantity"] =
@@ -1338,5 +1314,58 @@ List<_GoalNode> _buildGoalTree(List<dynamic> raw) {
     nodes.add(_GoalNode(month));
   }
 
-  return nodes;
+  return _collapseWarrantyNodes(nodes);
+}
+
+bool _isWarrantyYearly(Map<String, dynamic> goal) {
+  final type = (goal['performanceType'] ?? goal['PerformanceType'] ?? '')
+      .toString()
+      .trim()
+      .toLowerCase();
+  final title =
+      (goal['title'] ?? goal['Title'] ?? '').toString().trim().toLowerCase();
+  final yearly = _goalType(goal) == 'yearly' || _monthCount(goal) > 0;
+  if (!yearly) return false;
+  return type == 'warranty' ||
+      title == 'warranty complaints' ||
+      title.startsWith('warranty complaints ');
+}
+
+int _warrantyComplaints(Map<String, dynamic> goal) {
+  final achieved = goal['achievedPercent'] ?? goal['AchievedPercent'];
+  if (achieved is num) return achieved.round();
+  return int.tryParse('$achieved') ?? 0;
+}
+
+int _goalStartYear(Map<String, dynamic> goal) {
+  final start = DateTime.tryParse(
+    '${goal['startDate'] ?? goal['StartDate'] ?? ''}',
+  );
+  return start?.year ?? 0;
+}
+
+List<_GoalNode> _collapseWarrantyNodes(List<_GoalNode> nodes) {
+  final keptByYear = <int, _GoalNode>{};
+  final others = <_GoalNode>[];
+
+  for (final node in nodes) {
+    if (!_isWarrantyYearly(node.goal)) {
+      others.add(node);
+      continue;
+    }
+    final year = _goalStartYear(node.goal);
+    final existing = keptByYear[year];
+    if (existing == null ||
+        _warrantyComplaints(node.goal) > _warrantyComplaints(existing.goal)) {
+      keptByYear[year] = node;
+    }
+  }
+
+  final warranty = keptByYear.values.toList();
+  final hasComplaints = warranty.any((node) => _warrantyComplaints(node.goal) > 0);
+  final visibleWarranty = hasComplaints
+      ? warranty.where((node) => _warrantyComplaints(node.goal) > 0).toList()
+      : warranty;
+
+  return [...others, ...visibleWarranty];
 }

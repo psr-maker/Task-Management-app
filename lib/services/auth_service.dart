@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:staff_work_track/core/constant/apiurl.dart';
+import 'package:staff_work_track/utils/jwt_helper.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class AuthService {
@@ -97,11 +98,86 @@ class AuthService {
     );
 
     if (response.statusCode == 200) {
-      if (response.body.isEmpty) return {};
-      return jsonDecode(response.body);
+      final decoded = response.body.trim().isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(response.body);
+      final data = decoded is Map
+          ? Map<String, dynamic>.from(decoded)
+          : <String, dynamic>{};
+      return _withLoginUser(data, token);
     } else {
       throw Exception("Failed to load profile");
     }
+  }
+
+  static String _profileValue(Map<String, dynamic> data, List<String> keys) {
+    for (final key in keys) {
+      final value = data[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty && value != 'null' && value != '-') return value;
+    }
+    return '';
+  }
+
+  static Future<Map<String, dynamic>> _withLoginUser(
+    Map<String, dynamic> data,
+    String? token,
+  ) async {
+    final filled = Map<String, dynamic>.from(data);
+    void put(String key, String value) {
+      if (value.isEmpty) return;
+      if (_profileValue(filled, [key, key[0].toUpperCase() + key.substring(1)])
+          .isEmpty) {
+        filled[key] = value;
+      }
+    }
+
+    put('name', _profileValue(filled, const ['name', 'Name', 'userName']));
+    put('email', _profileValue(filled, const ['email', 'Email']));
+    put(
+      'department',
+      _profileValue(filled, const ['department', 'Department', 'departmentName']),
+    );
+
+    if (token != null && token.isNotEmpty) {
+      final tokenName = JwtHelper.displayName(token).trim();
+      if (tokenName.isNotEmpty && tokenName != 'there') {
+        put('name', tokenName);
+      }
+      put('department', JwtHelper.getDepartment(token)?.trim() ?? '');
+    }
+
+    final missingName = _profileValue(filled, const ['name', 'Name']).isEmpty;
+    final missingEmail = _profileValue(filled, const ['email', 'Email']).isEmpty;
+    final missingDepartment =
+        _profileValue(filled, const ['department', 'Department']).isEmpty;
+    if (!missingName && !missingEmail && !missingDepartment) return filled;
+
+    final userId = token == null ? null : JwtHelper.getuid(token);
+    if (userId == null || userId.toString().trim().isEmpty) return filled;
+
+    try {
+      final response = await http.get(
+        Uri.parse('$baseUrl/Director/usersdetails/$userId'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+      if (response.statusCode != 200 || response.body.trim().isEmpty) {
+        return filled;
+      }
+      final decoded = jsonDecode(response.body);
+      final admin = decoded is Map ? decoded['admin'] ?? decoded['Admin'] : null;
+      if (admin is! Map) return filled;
+      final user = Map<String, dynamic>.from(admin);
+      put('name', _profileValue(user, const ['name', 'Name']));
+      put('email', _profileValue(user, const ['email', 'Email']));
+      put(
+        'department',
+        _profileValue(user, const ['department', 'Department']),
+      );
+    } catch (_) {}
+    return filled;
   }
 
   /// ✅ UPDATE PROFILE (FULL DATA)

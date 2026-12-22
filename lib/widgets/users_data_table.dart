@@ -56,6 +56,7 @@ class UsersDataTable extends StatelessWidget {
                 minWidth: MediaQuery.sizeOf(context).width - 280,
               ),
               child: DataTable(
+                showCheckboxColumn: false,
                 headingRowColor: WidgetStateProperty.all(
                   WebTheme.brandSoftOf(context),
                 ),

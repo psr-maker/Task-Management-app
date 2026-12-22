@@ -6,13 +6,14 @@ import 'package:staff_work_track/utils/TaskUtils.dart';
 import 'package:staff_work_track/utils/enum.dart';
 import 'package:staff_work_track/services/auth_service.dart';
 import 'package:staff_work_track/services/superadmin_service.dart';
-import 'package:staff_work_track/utils/goal_quantity.dart';
 import 'package:staff_work_track/utils/jwt_helper.dart';
 import 'package:staff_work_track/core/constant/apiurl.dart';
 import 'package:staff_work_track/core/constant/division_config.dart';
 
 class AdminService {
   static const String baseUrl = ApiConstants.apiurl;
+  static final Map<int, Future<List<Map<String, dynamic>>>> _taskLoads = {};
+  static final Map<int, DateTime> _taskLoadAt = {};
 
   /// Departments a user may assign goals/tasks within.
   /// Division heads get their own dept + all sub-depts under them
@@ -34,6 +35,15 @@ class AdminService {
         return;
       }
       names.add(value);
+    }
+
+    if (AppRoles.isConsultant(role)) {
+      try {
+        for (final name in await SuperAdminService.getMyConsultantDepartments()) {
+          add(name);
+        }
+      } catch (_) {}
+      return names;
     }
 
     if (AppRoles.isDivisionHead(role)) {
@@ -538,7 +548,28 @@ class AdminService {
     }
   }
 
-  static Future<List<Map<String, dynamic>>> getAdminTasks(int adminId) async {
+  static Future<List<Map<String, dynamic>>> getAdminTasks(int adminId) {
+    final existing = _taskLoads[adminId];
+    final loadedAt = _taskLoadAt[adminId];
+    if (existing != null &&
+        loadedAt != null &&
+        DateTime.now().difference(loadedAt) < const Duration(seconds: 20)) {
+      return existing;
+    }
+
+    final load = _loadAdminTasks(adminId);
+    _taskLoads[adminId] = load;
+    _taskLoadAt[adminId] = DateTime.now();
+    load.then((_) {}, onError: (_) {
+      if (identical(_taskLoads[adminId], load)) {
+        _taskLoads.remove(adminId);
+        _taskLoadAt.remove(adminId);
+      }
+    });
+    return load;
+  }
+
+  static Future<List<Map<String, dynamic>>> _loadAdminTasks(int adminId) async {
     final token = await AuthService.getToken();
     final response = await http.get(
       Uri.parse("$baseUrl/Manager/userstaskslist/$adminId"),
@@ -553,41 +584,9 @@ class AdminService {
       final list = decoded is List
           ? decoded
           : (decoded["result"] ?? decoded["tasks"] ?? decoded["data"] ?? []);
-      final tasks = List<Map<String, dynamic>>.from(list);
-      await Future.wait(tasks.map((task) async {
-        if (memberUserStatus(task, adminId) != null) return;
-        final code = (task["taskCode"] ?? task["TaskCode"] ?? "").toString();
-        if (code.isEmpty) return;
-        try {
-          final details = await SuperAdminService.getTaskByCode(code);
-          final people = details["assignedTo"] ?? details["AssignedTo"];
-          if (people is List) task["assignedTo"] = people;
-          final splits = details["quantitySplits"] ?? details["QuantitySplits"];
-          if (splits is List) task["quantitySplits"] = splits;
-          final done = details["completedQuantity"] ??
-              details["CompletedQuantity"] ??
-              details["achievedQuantity"] ??
-              details["AchievedQuantity"];
-          if (done != null) task["completedQuantity"] = done;
-          final qty = details["quantity"] ??
-              details["Quantity"] ??
-              details["taskQuantity"] ??
-              details["TaskQuantity"];
-          if (qty != null && taskAssignedQty(task) <= 0) {
-            task["quantity"] = qty;
-          }
-          final status = details["status"] ?? details["Status"];
-          if (status != null &&
-              (task["status"] == null ||
-                  task["status"].toString().trim().isEmpty)) {
-            task["status"] = status;
-          }
-        } catch (_) {}
-      }));
-      return tasks;
-    } else {
-      throw Exception("Failed to load admin tasks");
+      return List<Map<String, dynamic>>.from(list);
     }
+    throw Exception("Failed to load admin tasks");
   }
 
   static Future<Map<String, dynamic>> updateTaskStatus({

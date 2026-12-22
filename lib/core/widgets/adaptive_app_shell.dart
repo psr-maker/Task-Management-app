@@ -121,10 +121,11 @@ class _WebShellState extends State<_WebShell> {
     final items = roleNavItems[widget.role]!;
     final theme = WebTheme.overlay(Theme.of(context));
     final openWidth = _openWidth(context);
-    if (controller.lockMenu) {
+    if (controller.lockMenu && !controller.selfView) {
       final menu = directorShellMenu(context);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        if (controller.selfView) return;
         controller.update(menuItems: menu, forceMenu: true);
       });
     }
@@ -338,12 +339,25 @@ class _BrandSidebarState extends State<_BrandSidebar> {
   VoidCallback? get onToggle => widget.onToggle;
 
   @override
+  void didUpdateWidget(covariant _BrandSidebar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final groups = {
+      for (final item in items)
+        item.group.trim().isEmpty ? 'More' : item.group,
+    };
+    if (_openGroup != null && !groups.contains(_openGroup)) {
+      _openGroup = groups.isEmpty ? null : groups.first;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final grouped = <String, List<WebMenuItem>>{};
     for (final item in items) {
       final key = item.group.trim().isEmpty ? 'More' : item.group;
       grouped.putIfAbsent(key, () => []).add(item);
     }
+    final showAllGroups = compact || selfView;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
@@ -403,18 +417,20 @@ class _BrandSidebarState extends State<_BrandSidebar> {
                   if (!compact)
                     _groupHeader(
                       entry.key,
-                      open: _openGroup == entry.key,
+                      open: showAllGroups || _openGroup == entry.key,
+                      personal: selfView,
                       onTap: () => setState(() {
                         _openGroup =
                             _openGroup == entry.key ? null : entry.key;
                       }),
                     ),
-                  if (compact || _openGroup == entry.key)
+                  if (showAllGroups || _openGroup == entry.key)
                     for (final item in entry.value)
                       _tile(
                         icon: item.icon,
                         label: item.label,
                         selected: item.selected || item.label == selectedMenu,
+                        personal: selfView,
                         onTap: () => onMenuTap(item),
                       ),
                 ],
@@ -521,7 +537,9 @@ class _BrandSidebarState extends State<_BrandSidebar> {
     String text, {
     required bool open,
     required VoidCallback onTap,
+    bool personal = false,
   }) {
+    final color = personal ? const Color(0xFF86EFAC) : const Color(0xFFFFFFFF);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -535,8 +553,8 @@ class _BrandSidebarState extends State<_BrandSidebar> {
               Expanded(
                 child: Text(
                   text.toUpperCase(),
-                  style: const TextStyle(
-                    color: Color(0xFFFFFFFF),
+                  style: TextStyle(
+                    color: color,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.8,
@@ -547,7 +565,7 @@ class _BrandSidebarState extends State<_BrandSidebar> {
                 open
                     ? Icons.keyboard_arrow_up_rounded
                     : Icons.keyboard_arrow_down_rounded,
-                color: Colors.white70,
+                color: personal ? const Color(0xFF86EFAC) : Colors.white70,
                 size: 18,
               ),
             ],
@@ -562,7 +580,10 @@ class _BrandSidebarState extends State<_BrandSidebar> {
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    bool personal = false,
   }) {
+    final idleColor =
+        personal ? const Color(0xFF86EFAC) : const Color(0xFFFFFFFF);
     final tile = Padding(
       padding: const EdgeInsets.only(bottom: 0),
       child: Material(
@@ -577,7 +598,7 @@ class _BrandSidebarState extends State<_BrandSidebar> {
                   child: Center(
                     child: Icon(
                       icon,
-                      color: selected ? Colors.white : Colors.white,
+                      color: selected ? Colors.white : idleColor,
                       size: 22,
                     ),
                   ),
@@ -592,18 +613,23 @@ class _BrandSidebarState extends State<_BrandSidebar> {
                   ),
                   decoration: selected
                       ? BoxDecoration(
-                          color: WebTheme.brand,
+                          color: personal
+                              ? const Color(0xFF2BB673)
+                              : WebTheme.brand,
                           borderRadius: BorderRadius.circular(8),
                         )
-                      : null,
+                      : personal
+                          ? BoxDecoration(
+                              color: const Color(0x332BB673),
+                              borderRadius: BorderRadius.circular(8),
+                            )
+                          : null,
                   child: Row(
                     children: [
                       Icon(
                         icon,
                         size: 18,
-                        color: selected
-                            ? Colors.white
-                            : const Color(0xFFFFFFFF),
+                        color: selected ? Colors.white : idleColor,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -612,9 +638,7 @@ class _BrandSidebarState extends State<_BrandSidebar> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: selected
-                                ? Colors.white
-                                : const Color(0xFFFFFFFF),
+                            color: selected ? Colors.white : idleColor,
                             fontSize: 13,
                             fontWeight:
                                 selected ? FontWeight.w700 : FontWeight.w500,

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:staff_work_track/core/constant/division_config.dart';
 import 'package:staff_work_track/core/responsive/web_shell_controller.dart';
 import 'package:staff_work_track/core/widgets/load_error.dart';
 import 'package:staff_work_track/core/widgets/loading.dart';
@@ -11,14 +10,40 @@ import 'package:staff_work_track/utils/jwt_helper.dart';
 /// dashboard a normal staff member sees after login, for the logged-in user.
 ///
 /// It can be opened from any page, because it only needs the login token.
-/// The back button returns to the page the user came from.
-class MyProfilePage extends StatelessWidget {
+/// Opening it again returns to the page the user came from.
+class MyProfilePage extends StatefulWidget {
   const MyProfilePage({super.key});
 
+  static _MyProfilePageState? _current;
+
   /// Closes any open page, then shows the profile in the shell.
+  /// If the profile is already open, closes it.
   static void open() {
+    if (_current != null) {
+      WebShellScope.closeOpenPages();
+      return;
+    }
     WebShellScope.closeOpenPages();
     WebShellScope.open(const MyProfilePage());
+  }
+
+  @override
+  State<MyProfilePage> createState() => _MyProfilePageState();
+}
+
+class _MyProfilePageState extends State<MyProfilePage> {
+  @override
+  void initState() {
+    super.initState();
+    MyProfilePage._current = this;
+  }
+
+  @override
+  void dispose() {
+    if (MyProfilePage._current == this) {
+      MyProfilePage._current = null;
+    }
+    super.dispose();
   }
 
   Future<({int id, String role})?> _identity() async {
@@ -43,7 +68,6 @@ class MyProfilePage extends StatelessWidget {
         return StaffDashboard(
           userid: who.id,
           role: who.role,
-          backToLabel: AppRoles.goToDashboardLabel(who.role),
           replaceShellMenu: true,
           restoreMenuOnClose: true,
           onBackToManager: () => Navigator.of(context).maybePop(),

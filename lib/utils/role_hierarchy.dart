@@ -187,6 +187,19 @@ Future<List<UserModel>> keepAssignableUsers(List<UserModel> users) async {
   try {
     roles = await SuperAdminService.getRoles();
   } catch (_) {}
+  if (AppRoles.isConsultant(loginRole, roles)) {
+    List<String> departments = [];
+    try {
+      departments = await SuperAdminService.getMyConsultantDepartments();
+    } catch (_) {}
+    return users
+        .where(
+          (user) =>
+              DivisionConfig.isAllowedDepartment(user.department, departments),
+        )
+        .toList();
+  }
+
   final loginPosition = rolePosition(roles, loginRole);
   return users
       .where(

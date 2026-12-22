@@ -24,6 +24,8 @@ import 'package:staff_work_track/services/auth_service.dart';
 import 'package:staff_work_track/services/overtime_service.dart';
 import 'package:staff_work_track/services/reports_service.dart';
 import 'package:staff_work_track/services/superadmin_service.dart';
+import 'package:staff_work_track/core/constant/division_config.dart';
+import 'package:staff_work_track/screen/service/service_complaints.dart';
 import 'package:staff_work_track/utils/jwt_helper.dart';
 import 'package:staff_work_track/utils/work_performance.dart';
 
@@ -87,7 +89,9 @@ class _StaffDashboardState extends State<StaffDashboard> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!widget.restoreMenuOnClose || _shell != null) return;
+    if (widget.replaceShellMenu || !widget.restoreMenuOnClose || _shell != null) {
+      return;
+    }
     final shell = WebShellScope.maybeOf(context);
     if (shell == null) return;
     // Remember the department sidebar and let the staff sidebar replace it.
@@ -148,11 +152,22 @@ class _StaffDashboardState extends State<StaffDashboard> {
     }
     _hideOvertime = false;
     _resolveOvertimeVisibility();
+    _loadServiceDepartment();
     fetchAllData();
     _loadTaskTiming();
     _loadWarnings();
     _loadDueSoon();
     _loadTeam();
+  }
+
+  Future<void> _loadServiceDepartment() async {
+    final token = await AuthService.getToken();
+    final department = token == null
+        ? ''
+        : (JwtHelper.getDepartment(token) ?? '').trim();
+    if (!mounted || department.isEmpty) return;
+    if (departmentName.trim().isNotEmpty) return;
+    setState(() => departmentName = department);
   }
 
   Future<void> _loadTeam() async {
@@ -783,7 +798,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
       };
     }
     final embedded = widget.onBackToManager != null;
-    if (!embedded || widget.replaceShellMenu) {
+    if (!embedded) {
       // Show the staff sidebar straight away, even while the data loads.
       bindWebHeader(
         context,
@@ -791,7 +806,6 @@ class _StaffDashboardState extends State<StaffDashboard> {
         onSettings: _openSettings,
         menuItems: _sidebarMenu(),
         menuOwner: this,
-        viewTitle: widget.replaceShellMenu ? 'My profile' : null,
         viewSubtitle: 'Your own performance',
         selfView: true,
       );
@@ -888,7 +902,14 @@ class _StaffDashboardState extends State<StaffDashboard> {
       ),
       toolbarHeight: 64,
       titleSpacing: 0,
-      automaticallyImplyLeading: true,
+      automaticallyImplyLeading: widget.onBackToManager == null,
+      leading: widget.replaceShellMenu && widget.onBackToManager != null
+          ? IconButton(
+              tooltip: 'Back',
+              onPressed: widget.onBackToManager,
+              icon: const Icon(Icons.arrow_back_rounded),
+            )
+          : null,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -978,7 +999,7 @@ class _StaffDashboardState extends State<StaffDashboard> {
   }
 
   /// Top of "My Profile": makes clear this is the person's own performance,
-  /// not the department, and offers the way back.
+  /// not the department.
   Widget _selfViewBanner() {
     const accent = Color(0xFF2BB673);
     return Container(
@@ -1015,19 +1036,20 @@ class _StaffDashboardState extends State<StaffDashboard> {
                     ),
                     Text(
                       'This is your own performance, not your department.',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: TextStyle(
+                        color: WebTheme.isDark(context)
+                            ? const Color(0xFFBBF7D0)
+                            : const Color(0xFF14532D),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          if (widget.onBackToManager != null)
-            FilledButton.icon(
-              onPressed: widget.onBackToManager,
-              icon: const Icon(Icons.groups_rounded, size: 18),
-              label: Text(widget.backToLabel),
-            ),
         ],
       ),
     );
@@ -1052,7 +1074,8 @@ class _StaffDashboardState extends State<StaffDashboard> {
           group: 'Work',
           onTap: () => open(const TeamGoalsPage()),
         ),
-      if (widget.onBackToManager != null)
+      if (widget.onBackToManager != null &&
+          !widget.backToLabel.startsWith('Go to '))
         WebMenuItem(
           icon: Icons.arrow_back_rounded,
           label: widget.backToLabel,
@@ -1097,7 +1120,42 @@ class _StaffDashboardState extends State<StaffDashboard> {
         group: 'Requests',
         onTap: () => open(const PunchCorrectionList()),
       ),
+      if (_isServiceDepartment) ...[
+        WebMenuItem(
+          icon: Icons.report_problem_outlined,
+          label: 'Warranty Complaints',
+          group: 'Work',
+          onTap: () => open(const WarrantyComplaintsPage()),
+        ),
+        WebMenuItem(
+          icon: Icons.table_chart_outlined,
+          label: 'Warranty Reports',
+          group: 'Work',
+          onTap: () => open(const WarrantyReportsPage()),
+        ),
+      ],
+      if (_isResearchDepartment)
+        WebMenuItem(
+          icon: Icons.table_chart_outlined,
+          label: 'Warranty Reports',
+          group: 'Work',
+          onTap: () => open(const WarrantyReportsPage()),
+        ),
     ];
+  }
+
+  bool get _isServiceDepartment {
+    final department = departmentName.trim().isNotEmpty
+        ? departmentName
+        : widget.personDepartment;
+    return DivisionConfig.isServiceDepartment(department);
+  }
+
+  bool get _isResearchDepartment {
+    final department = departmentName.trim().isNotEmpty
+        ? departmentName
+        : widget.personDepartment;
+    return DivisionConfig.isResearchDepartment(department);
   }
 
   Widget _buildDrawer(BuildContext context) {

@@ -92,32 +92,39 @@ class _ConsultantHomeState extends State<ConsultantHome> {
     }
 
     final pages = [
-      Column(
-        children: [
-          if (_departments.length > 1) _departmentSwitch(context),
-          Expanded(
-            child: AdminDashboard(
-              key: ValueKey('consultant-dash-$_selected'),
-              department: _selected,
-              role: _role,
-              mngId: _userId,
-              viewOnly: true,
+      SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _departmentSwitch(context),
+            Expanded(
+              child: AdminDashboard(
+                key: ValueKey('consultant-dash-$_selected'),
+                department: _selected,
+                role: _role,
+                mngId: _userId,
+                viewOnly: true,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-      Column(
-        children: [
-          if (_departments.length > 1) _departmentSwitch(context),
-          Expanded(
-            child: EmployeeList(
-              key: ValueKey('consultant-users-$_selected'),
-              department: _selected,
-              searchQuery: '',
-              viewOnly: true,
+      SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _departmentSwitch(context),
+            Expanded(
+              child: EmployeeList(
+                key: ValueKey('consultant-users-$_selected'),
+                department: _selected,
+                searchQuery: '',
+                viewOnly: true,
+                allowAssignTask: true,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ];
 
@@ -130,23 +137,78 @@ class _ConsultantHomeState extends State<ConsultantHome> {
   }
 
   Widget _departmentSwitch(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Wrap(
-          spacing: 8,
+    final canSwitch = _departments.length > 1;
+    return Material(
+      color: WebTheme.surfaceOf(context),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: WebTheme.lineOf(context)),
+          ),
+        ),
+        child: Row(
           children: [
-            for (final department in _departments)
-              ChoiceChip(
-                label: Text(department),
-                selected: department == _selected,
-                selectedColor: WebTheme.brandSoftOf(context),
-                onSelected: (_) {
-                  if (department == _selected) return;
-                  setState(() => _selected = department);
-                },
+            Icon(Icons.apartment_rounded, color: WebTheme.brandOf(context)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Selected department',
+                    style: TextStyle(
+                      color: WebTheme.mutedOf(context),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  if (!canSwitch)
+                    Text(
+                      _selected,
+                      style: TextStyle(
+                        color: WebTheme.inkOf(context),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  else
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        value: _departments.contains(_selected)
+                            ? _selected
+                            : _departments.first,
+                        isExpanded: true,
+                        style: TextStyle(
+                          color: WebTheme.inkOf(context),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        items: [
+                          for (final department in _departments)
+                            DropdownMenuItem(
+                              value: department,
+                              child: Text(
+                                department,
+                                style: TextStyle(
+                                  color: WebTheme.inkOf(context),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value == null || value == _selected) return;
+                          setState(() => _selected = value);
+                        },
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),

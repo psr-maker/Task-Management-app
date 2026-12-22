@@ -48,6 +48,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
   bool canEditDelete = false;
   bool canSendWarning = false;
   bool canShowMenu = false;
+  bool canAssignTask = false;
   String? _topMessage;
   bool _isErrorMessage = true;
   bool _showTopMessage = false;
@@ -450,6 +451,7 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
         canEditDelete = allowEditDelete;
         canSendWarning = allowWarning;
         canShowMenu = showMenu;
+        canAssignTask = isConsultant;
         permissionLoaded = true;
       });
     }
@@ -874,28 +876,30 @@ class _EmployeeDetailState extends State<EmployeeDetail> {
                           ),
                     ),
                     const Spacer(),
-                    GestureDetector(
-                      onTap: () async {
-                        final result = await openFormPage(
-                          context,
-                          Createtask(
-                            assignedToIds: [widget.employee.userId],
+                    if (permissionLoaded)
+                      GestureDetector(
+                        onTap: () async {
+                          final result = await openFormPage(
+                            context,
+                            Createtask(
+                              assignedToIds: [widget.employee.userId],
+                              initialIsTask: canAssignTask,
+                            ),
+                            maxWidth: 880,
+                          );
+                          if (result == true) {
+                            context.read<DataRefreshNotifier>().refreshGoals();
+                            loadEmployeeGoals();
+                          }
+                        },
+                        child: Chip(
+                          backgroundColor: Theme.of(context).primaryColor,
+                          label: Text(
+                            canAssignTask ? "Add Task" : "Add Goal/Task",
+                            style: Theme.of(context).textTheme.titleMedium,
                           ),
-                          maxWidth: 880,
-                        );
-                        if (result == true) {
-                          context.read<DataRefreshNotifier>().refreshGoals();
-                          loadEmployeeGoals();
-                        }
-                      },
-                      child: Chip(
-                        backgroundColor: Theme.of(context).primaryColor,
-                        label: Text(
-                          "Add Goal/Task",
-                          style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
-                    ),
                   ],
                 ),
 

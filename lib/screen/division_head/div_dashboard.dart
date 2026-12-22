@@ -406,8 +406,7 @@ class _DivDashboardState extends State<DivDashboard> {
     }
     _keepRoleTheme();
     WebShellScope.closeOpenPages();
-    if (!isDivisionView) return;
-    setState(() => isDivisionView = false);
+    setState(() => isDivisionView = !isDivisionView);
   }
 
   void _backToDivision() {
@@ -436,27 +435,33 @@ class _DivDashboardState extends State<DivDashboard> {
   @override
   Widget build(BuildContext context) {
     final warnings = apiWarningCount;
+    final isWeb = !AppLayout.isMobile(context);
+    final pageOpen =
+        WebShellScope.contentNavigator.currentState?.canPop() ?? false;
+    if (!pageOpen) {
+      bindWebHeader(
+        context,
+        overdueCount: warnings,
+        onOverdue: _openWarnings,
+        onReports: _openReports,
+        onSettings: _openSettings,
+        menuItems: _sidebarMenu(),
+        viewTitle: isDivisionView
+            ? '${_roleTitle.isEmpty ? 'Division head' : _roleTitle} view'
+            : 'My profile',
+        viewSubtitle: isDivisionView ? 'Division performance' : 'Your own performance',
+        selfView: false,
+      );
+    }
+
     if (!isDivisionView) {
       return StaffDashboard(
         userid: widget.userId,
         role: widget.role,
-        backToLabel: AppRoles.goToDashboardLabel(widget.role),
         replaceShellMenu: true,
         onBackToManager: _backToDivision,
       );
     }
-
-    final isWeb = !AppLayout.isMobile(context);
-    bindWebHeader(
-      context,
-      overdueCount: warnings,
-      onOverdue: _openWarnings,
-      onReports: _openReports,
-      onSettings: _openSettings,
-      menuItems: _sidebarMenu(),
-      viewTitle: '${_roleTitle.isEmpty ? 'Division head' : _roleTitle} view',
-      viewSubtitle: 'Division performance',
-    );
 
     return Scaffold(
       drawer: isWeb ? null : _buildDrawer(context),
@@ -752,14 +757,6 @@ class _DivDashboardState extends State<DivDashboard> {
         selected: !isDivisionView,
         onTap: _openProfile,
       ),
-      if (!isDivisionView)
-        WebMenuItem(
-          icon: Icons.arrow_back_rounded,
-          label: 'Back to dashboard',
-          group: 'Profile',
-          selected: true,
-          onTap: _backToDivision,
-        ),
     ];
   }
 
