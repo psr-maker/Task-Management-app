@@ -70,6 +70,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
           role: who.role,
           replaceShellMenu: true,
           restoreMenuOnClose: true,
+          ownProfile: true,
           onBackToManager: () => Navigator.of(context).maybePop(),
         );
       },

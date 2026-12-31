@@ -349,7 +349,7 @@ class _AdminState extends State<AdminDashboard> {
     final isWeb = !AppLayout.isMobile(context);
     final pageOpen =
         WebShellScope.contentNavigator.currentState?.canPop() ?? false;
-    if (!pageOpen) {
+    if (!pageOpen && isManagerView) {
       bindWebHeader(
         context,
         overdueCount: apiWarningCount,
@@ -358,18 +358,18 @@ class _AdminState extends State<AdminDashboard> {
         onSettings: _openSettings,
         menuItems: _sidebarMenu(),
         menuOwner: this,
-        viewTitle: isManagerView ? '${_roleName()} view' : 'My profile',
-        viewSubtitle: isManagerView
-            ? (widget.department.trim().isEmpty
-                ? 'Department performance'
-                : widget.department.trim())
-            : 'Your own performance',
+        viewTitle: '${_roleName()} view',
+        viewSubtitle: widget.department.trim().isEmpty
+            ? 'Department performance'
+            : widget.department.trim(),
         selfView: false,
       );
     }
 
     return Scaffold(
-      drawer: isWeb || widget.onBack != null ? null : _buildDrawer(context),
+      drawer: isWeb || widget.onBack != null || !isManagerView
+          ? null
+          : _buildDrawer(context),
       appBar: isWeb || !isManagerView ? null : _mobileAppBar(),
       body: isManagerView
           ? FutureBuilder<Map<String, dynamic>>(
@@ -476,6 +476,8 @@ class _AdminState extends State<AdminDashboard> {
                 });
               },
               replaceShellMenu: true,
+              restoreMenuOnClose: true,
+              ownProfile: true,
               userid: widget.mngId,
               role: widget.role,
             ),

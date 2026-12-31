@@ -438,7 +438,7 @@ class _DivDashboardState extends State<DivDashboard> {
     final isWeb = !AppLayout.isMobile(context);
     final pageOpen =
         WebShellScope.contentNavigator.currentState?.canPop() ?? false;
-    if (!pageOpen) {
+    if (!pageOpen && isDivisionView) {
       bindWebHeader(
         context,
         overdueCount: warnings,
@@ -446,10 +446,8 @@ class _DivDashboardState extends State<DivDashboard> {
         onReports: _openReports,
         onSettings: _openSettings,
         menuItems: _sidebarMenu(),
-        viewTitle: isDivisionView
-            ? '${_roleTitle.isEmpty ? 'Division head' : _roleTitle} view'
-            : 'My profile',
-        viewSubtitle: isDivisionView ? 'Division performance' : 'Your own performance',
+        viewTitle: '${_roleTitle.isEmpty ? 'Division head' : _roleTitle} view',
+        viewSubtitle: 'Division performance',
         selfView: false,
       );
     }
@@ -459,6 +457,8 @@ class _DivDashboardState extends State<DivDashboard> {
         userid: widget.userId,
         role: widget.role,
         replaceShellMenu: true,
+        restoreMenuOnClose: true,
+        ownProfile: true,
         onBackToManager: _backToDivision,
       );
     }

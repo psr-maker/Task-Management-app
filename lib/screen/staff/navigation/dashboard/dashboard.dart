@@ -38,6 +38,9 @@ class StaffDashboard extends StatefulWidget {
 
   /// Opened on top of another page: put the previous sidebar back on close.
   final bool restoreMenuOnClose;
+
+  /// Login user's own My Profile: show the staff apply modules.
+  final bool ownProfile;
   final String personName;
   final String personDepartment;
   const StaffDashboard({
@@ -48,6 +51,7 @@ class StaffDashboard extends StatefulWidget {
     this.backToLabel = "Back to Dashboard",
     this.replaceShellMenu = false,
     this.restoreMenuOnClose = false,
+    this.ownProfile = false,
     this.personName = '',
     this.personDepartment = '',
   });
@@ -86,17 +90,23 @@ class _StaffDashboardState extends State<StaffDashboard> {
   String? _savedViewSubtitle;
   bool _savedSelfView = false;
 
+  bool get _installOwnMenu =>
+      widget.ownProfile || widget.onBackToManager == null;
+
+  bool get _rememberShellMenu =>
+      widget.restoreMenuOnClose || (widget.replaceShellMenu && widget.ownProfile);
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.replaceShellMenu || !widget.restoreMenuOnClose || _shell != null) {
+    if (!_rememberShellMenu || _shell != null) {
       return;
     }
     final shell = WebShellScope.maybeOf(context);
     if (shell == null) return;
     // Remember the department sidebar and let the staff sidebar replace it.
     _shell = shell;
-    _savedMenu = shell.menuItems;
+    _savedMenu = List<WebMenuItem>.from(shell.menuItems);
     _savedLock = shell.lockMenu;
     _savedViewTitle = shell.viewTitle;
     _savedViewSubtitle = shell.viewSubtitle;
@@ -797,17 +807,24 @@ class _StaffDashboardState extends State<StaffDashboard> {
         "permission": _asDouble(item["permission"]),
       };
     }
-    final embedded = widget.onBackToManager != null;
-    if (!embedded) {
+    if (_installOwnMenu) {
       // Show the staff sidebar straight away, even while the data loads.
+      // My Profile for a division head or manager must replace the department
+      // menu so Leave / Permission and Compensation work can be opened.
+      final shell = WebShellScope.maybeOf(context);
+      if (shell != null && widget.ownProfile) {
+        shell.lockMenu = false;
+      }
       bindWebHeader(
         context,
         onReports: _openReports,
         onSettings: _openSettings,
         menuItems: _sidebarMenu(),
         menuOwner: this,
+        viewTitle: widget.ownProfile ? 'My profile' : null,
         viewSubtitle: 'Your own performance',
         selfView: true,
+        forceMenu: widget.ownProfile || widget.replaceShellMenu,
       );
     }
     if (isLoading) {
@@ -902,8 +919,8 @@ class _StaffDashboardState extends State<StaffDashboard> {
       ),
       toolbarHeight: 64,
       titleSpacing: 0,
-      automaticallyImplyLeading: widget.onBackToManager == null,
-      leading: widget.replaceShellMenu && widget.onBackToManager != null
+      automaticallyImplyLeading: _installOwnMenu,
+      leading: !_installOwnMenu && widget.onBackToManager != null
           ? IconButton(
               tooltip: 'Back',
               onPressed: widget.onBackToManager,
@@ -934,6 +951,12 @@ class _StaffDashboardState extends State<StaffDashboard> {
         ],
       ),
       actions: [
+        if (_installOwnMenu && widget.onBackToManager != null)
+          IconButton(
+            tooltip: widget.backToLabel,
+            onPressed: widget.onBackToManager,
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
         PopupMenuButton<int>(
           onSelected: (value) => setState(() => selectedMonth = value),
           itemBuilder: (context) => [
